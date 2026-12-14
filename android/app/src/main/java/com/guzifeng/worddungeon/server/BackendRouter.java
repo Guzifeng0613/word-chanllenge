@@ -39,6 +39,9 @@ public class BackendRouter {
     private final ProgressStore store;
     private final EnemyModel enemy;
     private final QuizEngine quizEngine;
+    // V16.5 C++ 计算核心（JNI）。就绪时优先走 native，失败回退下方 Java 引擎。
+    private NativeCore nativeCore;
+    private boolean nativeReady = false;
 
     public BackendRouter(Context ctx) {
         this.ctx = ctx;
@@ -47,6 +50,12 @@ public class BackendRouter {
         this.store.ensureLocalUser();
         this.enemy = new EnemyModel();
         this.quizEngine = new QuizEngine();
+        try {
+            this.nativeCore = new NativeCore(ctx);
+            this.nativeReady = this.nativeCore.ok();
+        } catch (Throwable t) {
+            this.nativeReady = false;
+        }
     }
 
     /** P1：导出全量学习数据（只读）。 */
@@ -57,6 +66,13 @@ public class BackendRouter {
 
     /** 分发：route 以 / 开头；method 仅 GET/POST。body 可为 null（GET 请求）。 */
     public JSONObject dispatch(String route, String method, JSONObject body) throws Exception {
+        if (nativeReady) {
+            try {
+                return nativeCore.dispatch(route, method, body);
+            } catch (Throwable t) {
+                android.util.Log.e("BackendRouter", "native 计算失败，回退 Java 引擎: " + route, t);
+            }
+        }
         if ("/auth/guest".equals(route)) return guest();
         if ("/bank/meta".equals(route)) return bankMeta();
         if ("/quiz/draw".equals(route)) return draw(body == null ? new JSONObject() : body);
