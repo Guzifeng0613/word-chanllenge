@@ -1,0 +1,798 @@
+{
+  "default": {
+    "now_ms": 1700000000000,
+    "theta": 1.5,
+    "token": "tok_guest_001",
+    "meta": {
+      "level": 1,
+      "xp": 0,
+      "streak": 0,
+      "last_day": 0,
+      "endless_best": 0,
+      "ach": [],
+      "souls": 0,
+      "essence": 0,
+      "altar": {}
+    },
+    "settings": {
+      "en2en_on": false,
+      "review_quota": 50,
+      "review_done_day": -1,
+      "review_done": 0,
+      "daily_q": 40,
+      "daily_n": 15
+    },
+    "agg": {
+      "new_today": 3,
+      "mastered_count": 2,
+      "daily_questions": 10,
+      "daily_correct": 7,
+      "daily_run": 2,
+      "best_run_correct": 12
+    },
+    "progress": []
+  },
+  "cases": [
+    {
+      "name": "guest",
+      "route": "/auth/guest",
+      "body": {}
+    },
+    {
+      "name": "bankmeta",
+      "route": "/bank/meta",
+      "body": {}
+    },
+    {
+      "name": "review_due",
+      "route": "/review/due",
+      "body": {},
+      "settings": {
+        "review_quota": 50,
+        "review_done_day": 19675,
+        "review_done": 12
+      },
+      "progress": [
+        {
+          "word": "apple",
+          "state": "LEARNING",
+          "step": 1,
+          "graduated": false,
+          "stage": 0,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 0,
+          "due": 1700000000000,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        },
+        {
+          "word": "run",
+          "state": "FAMILIAR",
+          "step": 3,
+          "graduated": true,
+          "stage": 1,
+          "lapses": 0,
+          "streak": 1,
+          "wrong_count": 0,
+          "due": 1700000000000,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        },
+        {
+          "word": "make",
+          "state": "LEARNING",
+          "step": 1,
+          "graduated": false,
+          "stage": 0,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 1,
+          "due": 1700000099999,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        },
+        {
+          "word": "go",
+          "state": "FAMILIAR",
+          "step": 3,
+          "graduated": true,
+          "stage": 2,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 0,
+          "due": 1700000099999,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "review_due_unlimited",
+      "route": "/review/due",
+      "body": {},
+      "settings": {
+        "review_quota": 0,
+        "review_done_day": 19675,
+        "review_done": 3
+      },
+      "progress": [
+        {
+          "word": "apple",
+          "state": "LEARNING",
+          "step": 1,
+          "graduated": false,
+          "stage": 0,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 0,
+          "due": 1700000000000,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        },
+        {
+          "word": "run",
+          "state": "FAMILIAR",
+          "step": 3,
+          "graduated": true,
+          "stage": 1,
+          "lapses": 0,
+          "streak": 1,
+          "wrong_count": 0,
+          "due": 1700000000000,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "wrongbook",
+      "route": "/wrongbook",
+      "body": {},
+      "progress": [
+        {
+          "word": "apple",
+          "state": "LEARNING",
+          "step": 1,
+          "graduated": false,
+          "stage": 0,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 0,
+          "due": 0,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        },
+        {
+          "word": "run",
+          "state": "LEARNING",
+          "step": 1,
+          "graduated": false,
+          "stage": 0,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 2,
+          "due": 0,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 2,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        },
+        {
+          "word": "make",
+          "state": "LEARNING",
+          "step": 1,
+          "graduated": false,
+          "stage": 0,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 3,
+          "due": 0,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 1,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 3
+            }
+          }
+        },
+        {
+          "word": "go",
+          "state": "FAMILIAR",
+          "step": 3,
+          "graduated": true,
+          "stage": 1,
+          "lapses": 1,
+          "streak": 0,
+          "wrong_count": 4,
+          "due": 0,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 2,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 1,
+              "spell": 0
+            }
+          }
+        },
+        {
+          "word": "good",
+          "state": "FAMILIAR",
+          "step": 3,
+          "graduated": true,
+          "stage": 0,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 1,
+          "due": 0,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 1
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "wrongbook_review_remember",
+      "route": "/wrongbook/review",
+      "body": {
+        "word": "apple",
+        "remembered": true
+      },
+      "progress": [
+        {
+          "word": "apple",
+          "state": "LEARNING",
+          "step": 1,
+          "graduated": false,
+          "stage": 0,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 1,
+          "due": 1699900000000,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 1,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "wrongbook_review_forget",
+      "route": "/wrongbook/review",
+      "body": {
+        "word": "run",
+        "remembered": false
+      },
+      "progress": [
+        {
+          "word": "run",
+          "state": "LEARNING",
+          "step": 1,
+          "graduated": false,
+          "stage": 0,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 2,
+          "due": 1699900000000,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 2,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "wrongbook_review_new",
+      "route": "/wrongbook/review",
+      "body": {
+        "word": "water",
+        "remembered": false
+      },
+      "progress": []
+    },
+    {
+      "name": "stats_daily_base",
+      "route": "/stats/daily",
+      "body": {}
+    },
+    {
+      "name": "stats_daily_invalid_goals_saint",
+      "route": "/stats/daily",
+      "body": {},
+      "settings": {
+        "daily_q": 3,
+        "daily_n": 0
+      },
+      "meta": {
+        "level": 10,
+        "xp": 40,
+        "streak": 30,
+        "last_day": 1699920000,
+        "endless_best": 12,
+        "ach": [
+          "endless10"
+        ],
+        "souls": 25,
+        "essence": 8,
+        "altar": {
+          "saint": 1
+        }
+      },
+      "agg": {
+        "new_today": 1,
+        "mastered_count": 60,
+        "daily_questions": 0,
+        "daily_correct": 0,
+        "daily_run": 1,
+        "best_run_correct": 50
+      }
+    },
+    {
+      "name": "stats_daily_mid",
+      "route": "/stats/daily",
+      "body": {},
+      "meta": {
+        "level": 6,
+        "xp": 90,
+        "streak": 7,
+        "last_day": 1699833600,
+        "endless_best": 4,
+        "ach": [
+          "streak7"
+        ],
+        "souls": 3,
+        "essence": 2,
+        "altar": {
+          "edge": 1
+        }
+      },
+      "agg": {
+        "daily_questions": 3,
+        "daily_correct": 1
+      }
+    },
+    {
+      "name": "stats_book_cet4",
+      "route": "/stats/book",
+      "body": {
+        "book": "cet4"
+      },
+      "progress": [
+        {
+          "word": "code",
+          "state": "MASTERED",
+          "step": 3,
+          "graduated": true,
+          "stage": 5,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 0,
+          "due": 0,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        },
+        {
+          "word": "apple",
+          "state": "LEARNING",
+          "step": 1,
+          "graduated": false,
+          "stage": 0,
+          "lapses": 0,
+          "streak": 0,
+          "wrong_count": 1,
+          "due": 0,
+          "quick_pass": false,
+          "wrong_by": {
+            "normal": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hard": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            },
+            "hell": {
+              "judge": 0,
+              "en2cn": 0,
+              "cn2en": 0,
+              "spell": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "stats_book_missing",
+      "route": "/stats/book",
+      "body": {}
+    },
+    {
+      "name": "finish_campaign",
+      "route": "/progress/finish",
+      "body": {
+        "mode": "campaign",
+        "layer": 2,
+        "win": true,
+        "max_combo": 12,
+        "cards": 7,
+        "correct": 8,
+        "questions": 20,
+        "wrong": 3,
+        "kills": 2,
+        "souls": 5
+      },
+      "meta": {
+        "level": 3,
+        "xp": 10,
+        "streak": 0,
+        "last_day": 0,
+        "endless_best": 0,
+        "ach": [],
+        "souls": 5,
+        "essence": 4,
+        "altar": {}
+      },
+      "agg": {
+        "mastered_count": 32
+      }
+    },
+    {
+      "name": "finish_endless",
+      "route": "/progress/finish",
+      "body": {
+        "mode": "endless",
+        "layer": 7,
+        "win": false,
+        "max_combo": 4,
+        "questions": 15,
+        "correct": 9,
+        "wrong": 6,
+        "kills": 1,
+        "souls": 8
+      },
+      "meta": {
+        "level": 2,
+        "xp": 5,
+        "streak": 1,
+        "last_day": 1699920000,
+        "endless_best": 3,
+        "ach": [],
+        "souls": 8,
+        "essence": 0,
+        "altar": {}
+      }
+    },
+    {
+      "name": "finish_quick",
+      "route": "/progress/finish",
+      "body": {
+        "mode": "quick",
+        "questions": 25,
+        "souls": 4
+      },
+      "meta": {
+        "level": 1,
+        "xp": 0,
+        "streak": 0,
+        "last_day": 0,
+        "endless_best": 0,
+        "ach": [],
+        "souls": 4,
+        "essence": 1,
+        "altar": {}
+      }
+    },
+    {
+      "name": "finish_saint",
+      "route": "/progress/finish",
+      "body": {
+        "mode": "campaign",
+        "layer": 1,
+        "win": true,
+        "max_combo": 10,
+        "correct": 50,
+        "questions": 60,
+        "wrong": 10,
+        "kills": 3,
+        "souls": 10
+      },
+      "meta": {
+        "level": 10,
+        "xp": 110,
+        "streak": 30,
+        "last_day": 1699920000,
+        "endless_best": 12,
+        "ach": [],
+        "souls": 10,
+        "essence": 0,
+        "altar": {}
+      },
+      "agg": {
+        "mastered_count": 60
+      }
+    },
+    {
+      "name": "finish_streak_continue",
+      "route": "/progress/finish",
+      "body": {
+        "mode": "campaign",
+        "layer": 1,
+        "win": false,
+        "max_combo": 3,
+        "questions": 8,
+        "correct": 3,
+        "wrong": 5,
+        "kills": 0,
+        "souls": 1
+      },
+      "meta": {
+        "level": 1,
+        "xp": 0,
+        "streak": 2,
+        "last_day": 1699833600,
+        "endless_best": 0,
+        "ach": [],
+        "souls": 1,
+        "essence": 0,
+        "altar": {}
+      }
+    },
+    {
+      "name": "reset",
+      "route": "/progress/reset",
+      "body": {}
+    }
+  ]
+}
