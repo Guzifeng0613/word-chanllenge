@@ -11,6 +11,8 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.guzifeng.worddungeon.server.BackendRouter;
 import com.guzifeng.worddungeon.ui.AchievementsView;
@@ -106,6 +108,14 @@ public class MainActivity extends AppCompatActivity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG0);
         setContentView(root);
+
+        // targetSdk 35+ 强制 edge-to-edge：将系统栏 insets 作为根布局 padding，
+        // 保证游戏 UI 不被状态栏/导航栏遮挡。仅呈现层适配，不涉及游戏逻辑。
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
 
         // View 创建全部防御化：任何页面构造失败都不阻断启动
         try { home = new HomeView(this); } catch (Throwable e) { Log.e(TAG, "HomeView 构造失败", e); }
