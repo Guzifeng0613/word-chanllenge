@@ -1,0 +1,1544 @@
+{
+ "seed": 302,
+ "now_ms": 1700000000000,
+ "state": {
+  "now_ms": 1700000000000,
+  "rng_state": 0,
+  "theta": 1.5,
+  "meta": {
+   "level": 1,
+   "xp": 0,
+   "streak": 0,
+   "last_day": 0,
+   "endless_best": 0,
+   "ach": [],
+   "souls": 0,
+   "essence": 0,
+   "altar": {
+    "edge": 0,
+    "greed": 0,
+    "saint": 0
+   }
+  },
+  "progress": [],
+  "settings": {
+   "en2en_on": false,
+   "review_quota": 50,
+   "review_done_day": -1,
+   "review_done": 0,
+   "daily_q": 40,
+   "daily_n": 15
+  },
+  "agg": {
+   "new_today": 0,
+   "mastered_count": 0,
+   "daily_questions": 0,
+   "daily_correct": 0,
+   "daily_run": 0,
+   "best_run_correct": 0
+  }
+ },
+ "calls": [
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 0,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 1
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 2,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 4,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 5
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 6,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 7
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 8,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 1,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 2
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 3,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 4
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 5,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 6
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 7,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 8
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 0,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 1
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 2,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 4,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 5
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 6,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 7
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 8,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 1,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 2
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 3,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 4
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 5,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 6
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 7,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 8
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 0,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 1
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 2,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 4,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 5
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 6,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 7
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 8,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 1,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 2
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 3,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 4
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 5,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 6
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 7,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 8
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 0,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 1
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 2,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 4,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 5
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 6,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 7
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 8,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 1,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 2
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 3,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 4
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 5,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 6
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 7,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 8
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 0,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 1
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 2,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 4,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 5
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 6,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 7
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 8,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 1,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 2
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 3,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 4
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 5,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 6
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 7,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 8
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 0,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 1
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 2,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 4,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 5
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 6,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 7
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 8,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 1,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 2
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 3,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 4
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 5,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 6
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 7,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 8
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 0,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 1
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 2,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 4,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "have",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 5
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "do",
+    "qtype": "cn2en",
+    "answer": "do",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 6,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 7
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "go",
+    "qtype": "cn2en",
+    "answer": "go",
+    "book": "",
+    "time_limit": 6,
+    "remain": 2,
+    "combo": 8,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "make",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "run",
+    "qtype": "cn2en",
+    "answer": "run",
+    "book": "",
+    "time_limit": 6,
+    "remain": 4,
+    "combo": 1,
+    "crit_chance": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "imitation",
+    "qtype": "en2cn",
+    "answer": "zzz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 2
+   }
+  }
+ ],
+ "persist_rng": true
+}
