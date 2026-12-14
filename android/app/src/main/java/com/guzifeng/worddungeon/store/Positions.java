@@ -70,7 +70,7 @@ public final class Positions {
             case ANCHOR_COMBO_HINT: return 41;  // 心流引导
             case ANCHOR_FEEDBACK: return 42;    // 答题反馈
             case ANCHOR_TOAST: return 7;        // 顶部提示（贴顶）
-            case ANCHOR_CONFIRM: return 50;     // 退出确认框（居中）
+            case ANCHOR_CONFIRM: return 66;     // 退出确认框（V16.6.2：下移至题面/选项区，水平居中）
             default: return 50;
         }
     }

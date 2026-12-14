@@ -1004,6 +1004,7 @@ public class BattleView extends FrameLayout {
     }
 
     private void nextQuiz() {
+        if (confirmPaused) { deferredProgress = this::nextQuiz; return; }   // V16.6.2：确认弹窗期间搁置切题
         answering = true;
         meanHold = false;   // V12.7.11 释义延时标记随切题复位
         quiz = null;
@@ -2201,6 +2202,7 @@ public class BattleView extends FrameLayout {
 
     /** 进入下一层。 */
     private void advanceLayer() {
+        if (confirmPaused) { deferredProgress = this::advanceLayer; return; }   // V16.6.2
         layer++;
         enc = 0;   // V12.0：进入新层，本层场次归零
         if (pendingBless) {
@@ -2214,6 +2216,7 @@ public class BattleView extends FrameLayout {
 
     /** GAP-01：打开战利品翻牌——异步调真实后端 /card/draw 抽三槽，确认后应用卡效果 → 进复习之泉。 */
     private void openRewardDraw() {
+        if (confirmPaused) { deferredProgress = this::openRewardDraw; return; }   // V16.6.2
         final RewardDrawView[] holder = new RewardDrawView[1];
         new Thread(() -> {
             JSONObject res = null;
@@ -2314,6 +2317,7 @@ public class BattleView extends FrameLayout {
 
     /** V7.0 复习之泉：每层固定节点，先回 30 HP，再把本层错词做「记得/不记得」复习，答对每词 +2 HP。 */
     private void openSpring() {
+        if (confirmPaused) { deferredProgress = this::openSpring; return; }   // V16.6.2
         final SpringView[] holder = new SpringView[1];
         SpringView sv = new SpringView(getContext(), layerWrong, hp, maxHp, new SpringView.OnSpring() {
             @Override public void onHeal(int newHp) {
@@ -2335,6 +2339,7 @@ public class BattleView extends FrameLayout {
 
     /** V7.0 词境商店：每层固定节点，用词魂买补给与卡牌。V12.8.3 商品按难度动态刷新、价格随层数上浮。 */
     private void openShop() {
+        if (confirmPaused) { deferredProgress = this::openShop; return; }   // V16.6.2
         final ShopView[] holder = new ShopView[1];
         java.util.List<ShopView.Item> items = buildShopItems();
         ShopView sv = new ShopView(getContext(), act.souls, items, rerollCost(), new ShopView.OnShop() {
@@ -2590,6 +2595,7 @@ public class BattleView extends FrameLayout {
     private void pauseThenNext() { pauseThenNext(false); }
 
     private void pauseThenNext(boolean spellReveal) {
+        if (confirmPaused) { deferredProgress = () -> pauseThenNext(spellReveal); return; }   // V16.6.2
         if (hp <= 0) {
             main.postDelayed(() -> {
                 act.result().onFinish(false, mode, layer, wrongInRun, combo,
@@ -2683,20 +2689,38 @@ public class BattleView extends FrameLayout {
                 d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
                 d.getWindow().setDimAmount(0.55f);
             }
+            // V16.6.2：一次性迁移——旧版确认框保存位置（偏上）重置为新默认（下移居中），
+            // 保证老安装升级后也落到题面/选项区；此后位置编辑器仍可继续调校。
+            try {
+                android.content.SharedPreferences sp = getContext().getSharedPreferences("wd_ui", android.content.Context.MODE_PRIVATE);
+                if (!sp.getBoolean("confirm_pos_v2", false)) {
+                    Positions.reset(getContext(), Positions.sceneFromMode(mode), Positions.ANCHOR_CONFIRM);
+                    sp.edit().putBoolean("confirm_pos_v2", true).apply();
+                }
+            } catch (Throwable ignore) {}
+            // V16.6.2：弹窗期间暂停战斗推进（答题倒计时/题面切换），关闭后恢复
+            pauseBattleForConfirm();
+            d.setOnDismissListener(di -> resumeBattleFromConfirm());
             d.show();
-            // V14.0：按配置中心百分比定位（show 后再设 gravity/x/y 才生效）
+            // V14.0：按配置中心百分比定位；V16.6.2 改为布局完成后测量 decor 实际尺寸再定位，
+            // 避免 show() 即刻 decor 宽高为 0 造成偏移；水平居中 + 垂直百分比（默认 66=题面/选项区）。
             if (d.getWindow() != null) {
-                android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
-                d.getWindow().getWindowManager().getDefaultDisplay().getMetrics(dm);
-                View decor = d.getWindow().getDecorView();
-                String scene = Positions.sceneFromMode(mode);
-                int xPct = Positions.getX(getContext(), scene, Positions.ANCHOR_CONFIRM);
-                int yPct = Positions.getY(getContext(), scene, Positions.ANCHOR_CONFIRM);
-                android.view.WindowManager.LayoutParams wlp = d.getWindow().getAttributes();
-                wlp.gravity = Gravity.TOP | Gravity.LEFT;
-                wlp.x = Math.round(dm.widthPixels * xPct / 100f) - decor.getWidth() / 2;
-                wlp.y = Math.round(dm.heightPixels * yPct / 100f) - decor.getHeight() / 2;
-                d.getWindow().setAttributes(wlp);
+                final android.view.Window win = d.getWindow();
+                final View decor = win.getDecorView();
+                decor.post(() -> {
+                    try {
+                        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+                        win.getWindowManager().getDefaultDisplay().getMetrics(dm);
+                        String scene = Positions.sceneFromMode(mode);
+                        int xPct = Positions.getX(getContext(), scene, Positions.ANCHOR_CONFIRM);
+                        int yPct = Positions.getY(getContext(), scene, Positions.ANCHOR_CONFIRM);
+                        android.view.WindowManager.LayoutParams wlp = win.getAttributes();
+                        wlp.gravity = Gravity.TOP | Gravity.LEFT;
+                        wlp.x = Math.round(dm.widthPixels * xPct / 100f) - decor.getWidth() / 2;
+                        wlp.y = Math.round(dm.heightPixels * yPct / 100f) - decor.getHeight() / 2;
+                        win.setAttributes(wlp);
+                    } catch (Throwable ignore) {}
+                });
             }
         } catch (Throwable e) {
             if (onPos != null) onPos.run();
@@ -2927,6 +2951,30 @@ public class BattleView extends FrameLayout {
         if (lastTimerColor != Ui.MUT) {   // R2-1：同步缓存，避免下次重复写
             lastTimerColor = Ui.MUT;
             timerTxt.setTextColor(Ui.MUT);
+        }
+    }
+
+    // ── V16.6.2：退出确认弹窗期间暂停战斗推进（纯呈现/计时层，不改结算语义）──
+    private boolean confirmPaused = false;
+    private Runnable deferredProgress = null;   // 暂停期间被搁置的推进动作，恢复时补放
+
+    /** 暂停：冻结答题倒计时（保留 remainSec，不复位），停掉危机脉冲与到点自动提交。 */
+    private void pauseBattleForConfirm() {
+        confirmPaused = true;
+        if (timerTick != null) main.removeCallbacks(timerTick);
+        if (autoSubmit != null) main.removeCallbacks(autoSubmit);
+        stopDangerPulse();
+    }
+
+    /** 恢复：继续倒计时（从保留的 remainSec 续跑），补放暂停期间搁置的推进动作。 */
+    private void resumeBattleFromConfirm() {
+        if (!confirmPaused) return;
+        confirmPaused = false;
+        if (timerOn && timerTick != null) main.postDelayed(timerTick, 100);
+        if (deferredProgress != null) {
+            Runnable r = deferredProgress;
+            deferredProgress = null;
+            main.postDelayed(r, 120);
         }
     }
 
