@@ -8,6 +8,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
@@ -82,6 +83,17 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // targetSdk 36+（Android 16/17）默认启用 predictive back，系统不再回调已弃用的
+        // onBackPressed()/KEYCODE_BACK；必须经 OnBackPressedDispatcher 注册回调，
+        // AndroidX 在 API33+ 且 manifest enableOnBackInvokedCallback=true 时桥接到
+        // 框架 OnBackInvokedDispatcher，从而恢复层级返回（战斗页退出确认等）。
+        // 纯导航适配，不涉及任何游戏逻辑/后端路由。
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                handleBackNavigation();
+            }
+        });
         registerSaflaunchers();
         try {
             createApp();
@@ -372,12 +384,14 @@ public class MainActivity extends AppCompatActivity {
 
     public Screen screen() { return screen; }
 
-    /** 返回键：按层级返回；主页默认退出 */
-    @Override
-    public void onBackPressed() {
+    /** 返回键：按层级返回；主页默认退出。
+     *  由 OnBackPressedDispatcher 回调驱动（兼容 targetSdk36+ predictive back），
+     *  逻辑与旧 onBackPressed() 完全一致，仅主页退出改为直接 finish() 避免回环。 */
+    private void handleBackNavigation() {
         switch (screen) {
             case BATTLE:
-                battle.onBack(); return;
+                if (battle != null) battle.onBack(); else show(Screen.HOME);
+                return;
             case RESULT:
             case WRONGBOOK:
             case SETTINGS:
@@ -389,7 +403,7 @@ public class MainActivity extends AppCompatActivity {
                 show(Screen.SETTINGS); return;
             case HOME:
             default:
-                super.onBackPressed();
+                finish();
         }
     }
 
