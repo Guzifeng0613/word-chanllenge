@@ -7,11 +7,11 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
     compileSdkMinor 2
     buildToolsVersion '37.0.0'
-    ndkVersion "29.0.13113456"
+    ndkVersion "29.0.14206865"
 
     externalNativeBuild {
         cmake {
-            path "../../../server-cpp/v165/CMakeLists.txt"
+            path "../../server-cpp/v165/CMakeLists.txt"
             version "3.31.6"
         }
     }
