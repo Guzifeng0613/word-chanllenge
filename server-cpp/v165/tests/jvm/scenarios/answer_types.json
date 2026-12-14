@@ -1,0 +1,179 @@
+{
+ "seed": 201,
+ "now_ms": 1700000000000,
+ "state": {
+  "now_ms": 1700000000000,
+  "rng_state": 0,
+  "theta": 1.5,
+  "meta": {
+   "level": 1,
+   "xp": 0,
+   "streak": 0,
+   "last_day": 0,
+   "endless_best": 0,
+   "ach": [],
+   "souls": 0,
+   "essence": 0,
+   "altar": {
+    "edge": 0,
+    "greed": 0,
+    "saint": 0
+   }
+  },
+  "progress": [],
+  "settings": {
+   "en2en_on": false,
+   "review_quota": 50,
+   "review_done_day": -1,
+   "review_done": 0,
+   "daily_q": 40,
+   "daily_n": 15
+  },
+  "agg": {
+   "new_today": 0,
+   "mastered_count": 0,
+   "daily_questions": 0,
+   "daily_correct": 0,
+   "daily_run": 0,
+   "best_run_correct": 0
+  }
+ },
+ "calls": [
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2cn",
+    "answer": "是, 表示",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2cn",
+    "answer": "乱七八糟",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "cn2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "judge",
+    "answer": "yes",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 0,
+    "shown": "是, 表示"
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "judge",
+    "answer": "no",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 0,
+    "shown": "是, 表示"
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "spell",
+    "answer": "be",
+    "book": "",
+    "time_limit": 8,
+    "remain": 5,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "form",
+    "answer": "was",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 0,
+    "form_key": "past"
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "form",
+    "answer": "xyz",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 0,
+    "form_key": "past"
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2en",
+    "answer": "be",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "say",
+    "qtype": "sense",
+    "answer": "say",
+    "book": "",
+    "time_limit": 6,
+    "remain": 3,
+    "combo": 0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2cn",
+    "answer": "是, 表示",
+    "book": "",
+    "time_limit": 6,
+    "remain": 1,
+    "combo": 0
+   }
+  }
+ ]
+}

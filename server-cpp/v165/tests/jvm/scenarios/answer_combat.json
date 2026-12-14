@@ -1,0 +1,170 @@
+{
+ "seed": 202,
+ "now_ms": 1700000000000,
+ "state": {
+  "now_ms": 1700000000000,
+  "rng_state": 0,
+  "theta": 1.5,
+  "meta": {
+   "level": 1,
+   "xp": 0,
+   "streak": 0,
+   "last_day": 0,
+   "endless_best": 0,
+   "ach": [],
+   "souls": 10,
+   "essence": 0,
+   "altar": {
+    "edge": 2,
+    "greed": 1,
+    "saint": 1
+   }
+  },
+  "progress": [],
+  "settings": {
+   "en2en_on": false,
+   "review_quota": 50,
+   "review_done_day": -1,
+   "review_done": 0,
+   "daily_q": 40,
+   "daily_n": 15
+  },
+  "agg": {
+   "new_today": 0,
+   "mastered_count": 0,
+   "daily_questions": 0,
+   "daily_correct": 0,
+   "daily_run": 0,
+   "best_run_correct": 0
+  }
+ },
+ "calls": [
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2cn",
+    "answer": "是, 表示",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 5,
+    "crit": true,
+    "crit_mult": 2.0,
+    "card_mult": 1.0
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2cn",
+    "answer": "是, 表示",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 3,
+    "crit": false,
+    "crit_chance": 0.5
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2cn",
+    "answer": "是, 表示",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 0,
+    "lifesteal_pct": 0.3
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2cn",
+    "answer": "是, 表示",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 0,
+    "kill": true,
+    "kill_kind": "normal"
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2cn",
+    "answer": "是, 表示",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 0,
+    "kill": true,
+    "kill_kind": "elite"
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2cn",
+    "answer": "是, 表示",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 0,
+    "kill": true,
+    "kill_kind": "boss"
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2cn",
+    "answer": "是, 表示",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 0,
+    "kill": true,
+    "kill_kind": "boss",
+    "champion": true
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "spell",
+    "answer": "be",
+    "book": "",
+    "time_limit": 8,
+    "remain": 6,
+    "combo": 0,
+    "kill": true,
+    "kill_kind": "boss"
+   }
+  },
+  {
+   "route": "/quiz/answer",
+   "body": {
+    "word": "be",
+    "qtype": "en2cn",
+    "answer": "是, 表示",
+    "book": "",
+    "time_limit": 6,
+    "remain": 5,
+    "combo": 0,
+    "kill": true,
+    "kill_kind": "boss"
+   }
+  }
+ ]
+}

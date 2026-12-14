@@ -1,0 +1,77 @@
+{
+ "seed": 102,
+ "now_ms": 1700000000000,
+ "state": {
+  "now_ms": 1700000000000,
+  "rng_state": 0,
+  "theta": 1.5,
+  "meta": {
+   "level": 1,
+   "xp": 0,
+   "streak": 0,
+   "last_day": 0,
+   "endless_best": 0,
+   "ach": [],
+   "souls": 0,
+   "essence": 0,
+   "altar": {
+    "edge": 0,
+    "greed": 0,
+    "saint": 0
+   }
+  },
+  "progress": [],
+  "settings": {
+   "en2en_on": false,
+   "review_quota": 50,
+   "review_done_day": -1,
+   "review_done": 0,
+   "daily_q": 40,
+   "daily_n": 15
+  },
+  "agg": {
+   "new_today": 0,
+   "mastered_count": 0,
+   "daily_questions": 0,
+   "daily_correct": 0,
+   "daily_run": 0,
+   "best_run_correct": 0
+  }
+ },
+ "calls": [
+  {
+   "route": "/quiz/draw",
+   "body": {
+    "layer": 2,
+    "adaptive": false,
+    "mode": "campaign"
+   }
+  },
+  {
+   "route": "/quiz/draw",
+   "body": {
+    "layer": 2,
+    "adaptive": false,
+    "difficulty": 2,
+    "mode": "campaign"
+   }
+  },
+  {
+   "route": "/quiz/draw",
+   "body": {
+    "adaptive": false,
+    "book": "cet4",
+    "mode": "campaign"
+   }
+  },
+  {
+   "route": "/quiz/draw",
+   "body": {
+    "layer": 3,
+    "adaptive": true,
+    "difficulty": 1,
+    "mode": "campaign"
+   }
+  }
+ ]
+}

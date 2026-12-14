@@ -1,0 +1,92 @@
+{
+ "seed": 108,
+ "now_ms": 1700000000000,
+ "state": {
+  "now_ms": 1700000000000,
+  "rng_state": 0,
+  "theta": 1.5,
+  "meta": {
+   "level": 1,
+   "xp": 0,
+   "streak": 0,
+   "last_day": 0,
+   "endless_best": 0,
+   "ach": [],
+   "souls": 0,
+   "essence": 0,
+   "altar": {
+    "edge": 0,
+    "greed": 0,
+    "saint": 0
+   }
+  },
+  "progress": [
+   {
+    "word": "be",
+    "state": "LEARNING",
+    "step": 0,
+    "graduated": false,
+    "stage": 0,
+    "lapses": 0,
+    "streak": 0,
+    "wrong_count": 2,
+    "due": 1699999995000,
+    "quick_pass": false,
+    "wrong_by": {
+     "normal": {
+      "judge": 0,
+      "en2cn": 0,
+      "cn2en": 0,
+      "spell": 0
+     },
+     "hard": {
+      "judge": 0,
+      "en2cn": 0,
+      "cn2en": 0,
+      "spell": 0
+     },
+     "hell": {
+      "judge": 0,
+      "en2cn": 0,
+      "cn2en": 0,
+      "spell": 0
+     }
+    }
+   }
+  ],
+  "settings": {
+   "en2en_on": false,
+   "review_quota": 50,
+   "review_done_day": -1,
+   "review_done": 0,
+   "daily_q": 40,
+   "daily_n": 15
+  },
+  "agg": {
+   "new_today": 0,
+   "mastered_count": 0,
+   "daily_questions": 0,
+   "daily_correct": 0,
+   "daily_run": 0,
+   "best_run_correct": 0
+  }
+ },
+ "calls": [
+  {
+   "route": "/quiz/draw",
+   "body": {
+    "mode": "campaign",
+    "run_state": {
+     "wrong": {
+      "be": true
+     },
+     "seen": {},
+     "wrong_times": {
+      "be": 1
+     },
+     "replay_gap": 4
+    }
+   }
+  }
+ ]
+}
