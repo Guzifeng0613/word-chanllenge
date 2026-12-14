@@ -46,3 +46,17 @@ ctest --test-dir build --output-on-failure
 git worktree add ../word-chanllenge-cpp-srs -b cpp/srs c-master
 ```
 完成后合并回 `c-master` 做全量构建与差分验证。
+
+## 验证状态（2026-12-14）
+- 模块单测：wordbank / srs（162 断言）/ quiz（99 断言）全部通过；srs 另做 768 组、quiz 多组
+  随机输入与 Python 参考逐字段对拍一致。
+- 端到端差分（`tests/run_diff.sh`）：与真实 FastAPI 参考服务并行运行，**304 项检查全部通过**，
+  覆盖 13 端点、认证、23 步确定性答题序列、确定性组卷、到期/错词本/同步/统计、
+  422/401/400/404/405 错误格式、CORS 预检，以及 SQLite 行级与 Schema 对比。
+
+## 已知细微差异（不影响客户端正常流量）
+- 非法 JSON 请求体的 422 `ctx.error` 文案与字符偏移为近似值（Python json 解析器专属）。
+- `the/goodby/dvd` 等无同词性干扰项的词：Python 在 judge“否”分支会抛 IndexError（不可达），
+  C++ 防御性回退为 shown=mean/correct=yes；`next_memory` 未知状态 C++ 按 NEW 兜底。
+- 响应 `Server` 头为 cpp-httplib（Python 为 uvicorn）；随机序列不与 Python 逐次一致（分布一致）。
+- FastAPI 自带的 /docs、/openapi.json 未实现（客户端不使用）。

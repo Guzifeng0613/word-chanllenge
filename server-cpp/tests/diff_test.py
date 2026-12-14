@@ -107,13 +107,13 @@ def main():
     both("bank/book 难度非法", "GET", "/bank/book?book=gaokao&difficulty=abc", normalize=norm422)
     both("bank/book 缺book", "GET", "/bank/book", normalize=norm422)
 
-    _, meta = req(PY, "GET", "/bank/meta")
-    _, bk = req(PY, "GET", "/bank/book?book=gaokao&difficulty=1")
+    _, meta, _h = req(PY, "GET", "/bank/meta")
+    _, bk, _h = req(PY, "GET", "/bank/book?book=gaokao&difficulty=1")
     words = bk["words"]
     all_means = set()
-    _, full = req(PY, "GET", "/bank/tier?tier=1")
+    _, full, _h = req(PY, "GET", "/bank/tier?tier=1")
     for t in (1, 2, 3):
-        _, fw = req(PY, "GET", f"/bank/tier?tier={t}")
+        _, fw, _h = req(PY, "GET", f"/bank/tier?tier={t}")
         all_means.update(o["m"] for o in fw["words"])
     samples = [words[0]["w"], words[1]["w"], words[5]["w"], "the", "adapt", "abandon"]
     for w in samples:
@@ -122,7 +122,7 @@ def main():
         eq(f"bank/word {w} [status]", sa, sb)
         for k in ("word", "pos", "mean", "tier", "books"):
             eq(f"bank/word {w}.{k}", ja.get(k), jb.get(k))
-        ok = (len(jb.get("distractors", [])) == 3 and
+        ok = (len(jb.get("distractors", [])) == len(ja.get("distractors", [])) and
               all(d in all_means for d in jb["distractors"]))
         check(f"bank/word {w} distractors 结构", ok, str(jb.get("distractors")))
     both("bank/word 不存在", "GET", "/bank/word?word=zzz-not-a-word")
@@ -219,16 +219,19 @@ def main():
                 ok = (q["judgeShown"] == q["mean"] and q["correct"] == "yes") or \
                      (q["judgeShown"] != q["mean"] and q["correct"] == "no")
                 check(f"draw force={force} [{tag}] judge一致性", ok)
-    # 确定性组卷：user2 同步整本 gaokao（state=MASTERED, interval 未来）→ 只能抽学习词首位
-    _, g2a = req(PY, "POST", "/auth/guest")
-    _, g2b = req(CPP, "POST", "/auth/guest")
+    # 确定性组卷：user2 同步整本 gaokao（全难度，state=MASTERED, interval 未来）
+    # → 无新词、无到期，只能抽学习词首位（插入顺序=同步顺序）
+    _, g2a, _h = req(PY, "POST", "/auth/guest")
+    _, g2b, _h = req(CPP, "POST", "/auth/guest")
     T2A, T2B = g2a["token"], g2b["token"]
+    _, full_gk, _h = req(PY, "GET", "/bank/book?book=gaokao")
+    gk_words = full_gk["words"]
     sync_words = {o["w"]: {"state": "MASTERED", "wrong_count": 0, "interval_min": 1440}
-                  for o in words}
+                  for o in gk_words}
     both("sync 整本gaokao", "POST", "/progress/sync", {"words": sync_words}, T2A, T2B)
     both("draw 确定性(学习词首位)", "POST", "/quiz/draw",
          {"book": "gaokao", "adaptive": False}, T2A, T2B)
-    first_w = words[0]["w"]
+    first_w = gk_words[0]["w"]
     capped = {"wrong": {first_w: True}, "seen": {first_w: 1}}
     both("draw run_cap 排除首位", "POST", "/quiz/draw",
          {"book": "gaokao", "adaptive": False, "force": "judge", "run_state": capped}, T2A, T2B)
@@ -251,8 +254,8 @@ def main():
     both("review/due user1 book", "GET", "/review/due?book=gaokao", tok_a=TA, tok_b=TB)
     both("review/due user2 book", "GET", "/review/due?book=cet4", tok_a=T2A, tok_b=T2B)
     # user3：interval_min=0 → 立即到期
-    _, g3a = req(PY, "POST", "/auth/guest")
-    _, g3b = req(CPP, "POST", "/auth/guest")
+    _, g3a, _h = req(PY, "POST", "/auth/guest")
+    _, g3b, _h = req(CPP, "POST", "/auth/guest")
     T3A, T3B = g3a["token"], g3b["token"]
     due_words = {w1: {"state": "LEARNING", "wrong_count": 1, "interval_min": 0},
                  w2: {"state": "LEARNING", "wrong_count": 0, "interval_min": 0},
@@ -316,6 +319,14 @@ def main():
     sb, jb, _ = req(CPP, "GET", "/quiz/draw")
     eq("方法不允许 [status]", sa, sb)
     eq("方法不允许", ja, jb)
+    for m, p in (("HEAD", "/bank/meta"), ("POST", "/bank/meta"), ("PUT", "/quiz/draw"),
+                 ("DELETE", "/wrongbook"), ("HEAD", "/quiz/draw"), ("PATCH", "/bank/tier"),
+                 ("GET", "/auth/guest")):
+        sa, ja, _ = req(PY, m, p)
+        sb, jb, _ = req(CPP, m, p)
+        eq(f"405 {m} {p} [status]", sa, sb)
+        if m != "HEAD":
+            eq(f"405 {m} {p}", ja, jb)
 
     print("== 10. 数据库行级对比 ==")
     if args.py_db and args.cpp_db:

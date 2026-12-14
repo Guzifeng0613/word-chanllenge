@@ -244,9 +244,11 @@ struct Body {
 // ---------------- 认证与进度 ----------------
 json current_user(const httplib::Request& req) {
   std::string auth = req.get_header_value("Authorization");
-  if (auth.empty() || auth.rfind("Bearer ", 0) != 0)
+  // httplib 会修剪头值两端空白："Bearer "（空 token）被修剪为 "Bearer"，
+  // 对应 Python token="" 查库失败 → 无效 token。
+  if (auth.empty() || (auth.rfind("Bearer ", 0) != 0 && auth != "Bearer"))
     throw HttpError{401, "缺少 Bearer token"};
-  std::string token = auth.substr(7);
+  std::string token = (auth == "Bearer") ? "" : auth.substr(7);
   db::Conn c;
   json rows = c.query("SELECT * FROM users WHERE token=?", json::array({token}));
   if (rows.empty()) throw HttpError{401, "无效 token"};
@@ -760,6 +762,41 @@ void register_routes(httplib::Server& svr) {
     out["mastered"] = mastered;
     send_json(res, 200, out);
   }));
+
+  // ---- 方法不匹配 → 405（FastAPI 行为；cpp-httplib 默认 404，需显式注册） ----
+  auto mna = [](const httplib::Request&, httplib::Response& res) {
+    send_json(res, 405, detail_msg("Method Not Allowed"));
+  };
+  static const char* kApiPaths[] = {
+      "/auth/guest", "/quiz/draw", "/quiz/answer", "/wrongbook/review", "/progress/sync",
+      "/bank/meta", "/bank/tier", "/bank/book", "/bank/word",
+      "/review/due", "/wrongbook", "/stats/daily", "/stats/book"};
+  // cpp-httplib 把 HEAD 分发给 GET 处理器；FastAPI 对 HEAD 一律 405 → 前置拦截
+  svr.set_pre_routing_handler([](const httplib::Request& req, httplib::Response& res) {
+    if (req.method == "HEAD") {
+      for (const char* p : kApiPaths) {
+        if (req.path == p) {
+          send_json(res, 405, detail_msg("Method Not Allowed"));
+          return httplib::Server::HandlerResponse::Handled;
+        }
+      }
+    }
+    return httplib::Server::HandlerResponse::Unhandled;
+  });
+  for (const char* p : {"/auth/guest", "/quiz/draw", "/quiz/answer",
+                        "/wrongbook/review", "/progress/sync"}) {
+    svr.Get(p, mna);
+    svr.Put(p, mna);
+    svr.Delete(p, mna);
+    svr.Patch(p, mna);
+  }
+  for (const char* p : {"/bank/meta", "/bank/tier", "/bank/book", "/bank/word",
+                        "/review/due", "/wrongbook", "/stats/daily", "/stats/book"}) {
+    svr.Post(p, mna);
+    svr.Put(p, mna);
+    svr.Delete(p, mna);
+    svr.Patch(p, mna);
+  }
 }
 
 }  // namespace wd::http
