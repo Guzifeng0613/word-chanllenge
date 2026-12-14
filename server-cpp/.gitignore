@@ -1,0 +1,4 @@
+.build/
+build/
+word_dungeon.db
+*.db-journal
