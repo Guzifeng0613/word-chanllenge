@@ -56,6 +56,7 @@ public class SearchPanelView extends FrameLayout {
     private EditText input;
     private TextView countLab;
     private LinearLayout content;
+    private LinearLayout topBar;
     private LinearLayout listBody;
     private FrameLayout detailLayer;
     private TextView detailCardBody;
@@ -64,9 +65,10 @@ public class SearchPanelView extends FrameLayout {
     private boolean opened = false;
     private boolean closing = false;
 
-    /** 顶栏上滑收手势起点。 */
-    private float barDownY;
-    private boolean barTrack = false;
+    /** 顶栏上滑收手势：起点 / 区域 / 已触发守卫（判定上提到根布局拦截）。 */
+    private float swipeX, swipeY;
+    private boolean swipeRegion = false;
+    private boolean swipeHandled = false;
 
     private final Runnable debounceTask = this::runQuery;
 
@@ -114,6 +116,7 @@ public class SearchPanelView extends FrameLayout {
         LinearLayout bar = new LinearLayout(getContext());
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar = bar;
 
         input = new EditText(getContext());
         input.setSingleLine(true);
@@ -144,29 +147,78 @@ public class SearchPanelView extends FrameLayout {
         countLab = Ui.text(getContext(), "共 0 条", 11, Ui.MUT, false);
         countLab.setPadding(dp(6), 0, dp(4), 0);
         bar.addView(countLab);
-
-        // 顶栏上滑收起：向上拖动超过 touchSlop 即关闭面板
-        bar.setOnTouchListener((v, ev) -> {
-            int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    barDownY = ev.getY();
-                    barTrack = true;
-                    return false;
-                case MotionEvent.ACTION_MOVE:
-                    if (barTrack && barDownY - ev.getY() > slop) {
-                        barTrack = false;
-                        close();
-                    }
-                    return false;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    barTrack = false;
-                    return false;
-            }
-            return false;
-        });
         return bar;
+    }
+
+    /** 起点是否落在顶栏条带内（root 局部坐标；结果列表区域不触发上滑关闭）。 */
+    private boolean inTopBand(float y) {
+        if (topBar == null || content == null) return false;
+        int top = content.getTop() + content.getPaddingTop() + topBar.getTop();
+        int bottom = content.getTop() + content.getPaddingTop() + topBar.getBottom();
+        return y >= top - dp(4) && y <= bottom + dp(4);
+    }
+
+    /** 合格上滑：起点在顶栏条带、位移超 touchSlop、主方向向上；同一手势只触发一次。 */
+    private boolean qualifiesUp(float x, float y) {
+        if (!swipeRegion || swipeHandled) return false;
+        int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        float dx = x - swipeX;
+        float dy = y - swipeY;
+        return dy < -slop && Math.abs(dy) > Math.abs(dx);
+    }
+
+    /**
+     * 可点 child（EditText / ✕ / 计数）路径：DOWN 仍先派给子 View；MOVE 判定为合格上滑时
+     * 拦截偷走手势，child 收 CANCEL；仅顶栏起点触发，结果列表向上滚动不受影响。
+     */
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                swipeX = ev.getX();
+                swipeY = ev.getY();
+                swipeHandled = false;
+                swipeRegion = inTopBand(ev.getY());
+                return false;
+            case MotionEvent.ACTION_MOVE:
+                if (qualifiesUp(ev.getX(), ev.getY())) {
+                    swipeHandled = true;
+                    close();
+                    return true;
+                }
+                return false;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                swipeHandled = false;
+                swipeRegion = false;
+                return false;
+        }
+        return false;
+    }
+
+    /** 非点击区路径：DOWN 保留触摸目标；MOVE 在此完成上滑判定；UP/CANCEL 复位并保留遮罩点击。 */
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                swipeX = ev.getX();
+                swipeY = ev.getY();
+                swipeHandled = false;
+                swipeRegion = inTopBand(ev.getY());
+                return super.onTouchEvent(ev);
+            case MotionEvent.ACTION_MOVE:
+                if (qualifiesUp(ev.getX(), ev.getY())) {
+                    swipeHandled = true;
+                    close();
+                }
+                return super.onTouchEvent(ev);
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                swipeHandled = false;
+                swipeRegion = false;
+                return super.onTouchEvent(ev);
+        }
+        return super.onTouchEvent(ev);
     }
 
     private FrameLayout buildDetailLayer() {
