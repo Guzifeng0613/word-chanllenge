@@ -7,7 +7,9 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -46,6 +48,13 @@ public class HomeView extends LinearLayout {
 
     private String pickMode = "campaign";
 
+    // ── 主页下拉呼出搜索面板（前端纵切，纯手势拦截，不改既有卡片布局/高度）──
+    /** 下拉手势回调：起点位于顶部 banner 一带、向下拖动超过 touchSlop 时触发一次。 */
+    private Runnable pullDownListener;
+    private float pullDownX, pullDownY;
+    private boolean pullRegion = false;
+    private boolean pullHandled = false;
+
     // V13.0：已应用的称号/火花阶段（避免重复启动无限呼吸动画）
     private int appliedTitleStage = -1;
     private int appliedSparkStage = -1;
@@ -63,6 +72,55 @@ public class HomeView extends LinearLayout {
         updateLaunchCard();
         buildDock();
         playEntrance();   // V11.3 入场仪式
+    }
+
+    /** 注册下拉呼出监听器（MainActivity 打开搜索面板）。 */
+    public void setOnPullDownListener(Runnable r) { this.pullDownListener = r; }
+
+    /**
+     * 下拉手势拦截：DOWN 记录起点；MOVE 超过系统 touchSlop 且主方向向下、
+     * 起点在主页顶部 banner 一带时拦截并回调监听器一次。
+     * 未超 slop / 方向不符 / 起点不在顶部区域均不拦截，卡片与按钮点按不受影响。
+     * 主页本无滚动，无需 nested-scroll 协调。
+     */
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                pullDownX = ev.getX();
+                pullDownY = ev.getY();
+                pullHandled = false;
+                // banner 为首个子 View；起点落在 banner 底部以下的卡片/按钮区不触发下拉
+                View banner = getChildCount() > 0 ? getChildAt(0) : null;
+                int regionBottom = banner != null ? banner.getBottom() : getHeight() / 3;
+                pullRegion = ev.getY() <= regionBottom + dp(12);
+                return false;
+            case MotionEvent.ACTION_MOVE: {
+                if (!pullRegion || pullHandled) return false;
+                float dx = ev.getX() - pullDownX;
+                float dy = ev.getY() - pullDownY;
+                if (dy > slop && Math.abs(dy) > Math.abs(dx)) {
+                    pullHandled = true;
+                    if (pullDownListener != null) pullDownListener.run();
+                    return true;   // 拦截后续手势，避免误触子 View 点按
+                }
+                return false;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                pullHandled = false;
+                pullRegion = false;
+                return false;
+        }
+        return false;
+    }
+
+    /** 已拦截的下拉手势由本视图消费，不再向下/回传给子 View。 */
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        if (pullHandled) return true;
+        return super.onTouchEvent(ev);
     }
 
     // ── ① home-banner：等级圆徽 + 标题 + 连续天数 + XP 进度 ──
