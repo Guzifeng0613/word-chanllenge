@@ -1,4 +1,6 @@
-# CLI 背单词核心层（`namespace cli`）
+# CLI 背单词（core + TUI + 像素渲染 + wordcli 主程序）
+
+## 一、核心层（`namespace cli`）
 
 仅保留背单词能力：词库 / 组卷 / 答题 / SRS 复习 / 错词 / 搜索 / 统计。
 **不包含** XP、商店、卡牌、祭坛、伤害、连击等任何游戏玩法。
@@ -94,3 +96,74 @@ cmake --build build-cli -j4
 ```
 
 词库资产默认位于 `../android/app/src/main/assets/data/`（相对 `server-cpp`）；`load` 由调用方传入绝对/相对路径。
+## 二、前端（TUI + 像素渲染层）
+
+C++17，Linux，无外部依赖（仅 termios / poll / ANSI 转义 / wcwidth）。不依赖背单词 core，
+core 由独立模块接入；本目录只提供终端交互壳、命令式 REPL 与像素动画渲染。
+
+## 目录
+
+```
+cli/
+├── tui/tui.h        TUI 层：Tui / Event / Repl / LineEditor
+├── tui/tui.cpp
+├── pixel/pixel.h    像素层：Canvas / Sprite / sprites / 动画帧纯函数
+├── pixel/pixel.cpp
+└── demo/main.cpp    cli_fe_demo：mock transcript + 命令 + idle/答对/答错动画 + 截帧导出
+```
+
+## 构建
+
+```bash
+cd server-cpp
+cmake -S . -B build-fe
+cmake --build build-fe -j4
+```
+
+产物：静态库 `libtui.a`、`libpixel.a`，可执行文件 `cli_fe_demo`。
+
+## 演示用法
+
+```bash
+# 交互（需真实终端）：/help /correct /wrong /idle /status /quit
+./build-fe/cli_fe_demo
+
+# headless 截帧凭证（不依赖 tty）：导出 ANSI 文本 + P3 PPM
+./build-fe/cli_fe_demo --dump-frames /tmp/fe-frames
+./build-fe/cli_fe_demo --dump-frames /tmp/fe-frames --frames 6
+```
+
+导出内容：`idle_t##`、`correct_t##`、`wrong_t##` 动画帧，以及
+`monster0/1/2`、`check`、`cross`、`spark`、`heart` 精灵图集；`manifest.txt` 列出清单与画布尺寸（16×16 像素）。
+
+## TUI 概要（`cli::`）
+
+- `Tui::init()/shutdown()`：raw 模式（关 ECHO/ICANON，VMIN=0 VTIME=0 非阻塞），退出恢复原 termios；
+  非 tty 自动降级，不改 termios。
+- `pollEvent(timeout_ms)` → `Event{Key|Text|Resize|Tick|Eof}`；SIGWINCH 产出 `Resize`。
+- `beginFrame()/endFrame()/clear()/put(x,y,ansiText)`：离屏缓冲 + 差分刷新；真彩 SGR `38;2;r;g;b` / `48;2;…`。
+- `Repl::registerCommand(name, handler, help)`；内置 `/help`、`/quit`；`submit()` 追加 user/system transcript。
+- `LineEditor`：左右 / Home / End / Backspace / Delete / Ctrl-U / Ctrl-W / 历史上下；prompt 默认 `› `。
+
+## 像素层概要（`pixel::`）
+
+- `Canvas(w, h)`：半块字符画布，`setPixel(x,y,RGB)`，`toAnsi()`（▀ 上前景 / 下背景，仅下像素用 ▄），`toPpm()`。
+- `drawSprite(cv, x, y, sprite, override)`；`sprites::monster(id)/check()/cross()/spark()/heart()`。
+- `idleFrame(t)` / `animCorrectFrame(t)` / `animWrongFrame(t)`：纯函数帧，固定 16×16，便于截帧。
+
+## 三、主程序 wordcli（集成 core + tui + pixel）
+
+```bash
+cd server-cpp
+cmake -S . -B build-cli
+cmake --build build-cli -j4
+./build-cli/wordcli --data ../android/app/src/main/assets/data --profile ~/.wordcli-profile.json
+```
+
+- 交互 REPL（Claude Code 式）：底部输入框 + 会话 transcript + 顶部状态栏；命令
+  `/learn`（进入答题会话：出题→输入答案→像素答对/答错动画→下一题）、`/review`（到期复习）、
+  `/search <q>`、`/stats`、`/wrong`、`/book <id>`、`/help`、`/quit`。
+- 答题会话中直接输入答案文本（选择题输入选项序号或文本，拼写题输入单词）；`/exit` 退出会话回 REPL。
+- 像素小怪 idle 呼吸/答对绿闪跳跃/答错红 shake，终端半块真彩渲染。
+- 进度存 `--profile` JSON（与 android 存档隔离）；退出自动 save。
+- headless/管道：非 tty 自动降级为纯文本 REPL（不发帧转义），便于脚本验收。

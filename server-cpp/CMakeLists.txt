@@ -62,3 +62,21 @@ target_link_libraries(test_cli_core PRIVATE cli_core
   -Wl,--whole-archive wdcore_static -Wl,--no-whole-archive)
 add_test(NAME cli_core COMMAND test_cli_core
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+# ---------------- CLI 前端（TUI + 像素渲染层，不依赖 wd_core） ----------------
+add_library(tui STATIC cli/tui/tui.cpp)
+target_include_directories(tui PUBLIC cli)
+target_compile_options(tui PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
+add_library(pixel STATIC cli/pixel/pixel.cpp)
+target_include_directories(pixel PUBLIC cli)
+target_compile_options(pixel PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
+add_executable(cli_fe_demo cli/demo/main.cpp)
+target_link_libraries(cli_fe_demo PRIVATE tui pixel pthread)
+
+# ---------------- CLI 主程序 wordcli（core + tui + pixel 集成） ----------------
+add_executable(wordcli cli/main.cpp)
+target_link_libraries(wordcli PRIVATE cli_core tui pixel pthread
+  -Wl,--whole-archive wdcore_static -Wl,--no-whole-archive)
+target_compile_options(wordcli PRIVATE -Wall -Wextra -Wno-unused-parameter)
