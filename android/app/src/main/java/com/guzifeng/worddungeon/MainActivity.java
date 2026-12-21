@@ -21,6 +21,8 @@ import com.guzifeng.worddungeon.ui.AltarView;
 import com.guzifeng.worddungeon.ui.PositionEditorView;
 import com.guzifeng.worddungeon.ui.BattleView;
 import com.guzifeng.worddungeon.ui.HomeView;
+import com.guzifeng.worddungeon.ui.SearchPanelView;
+import com.guzifeng.worddungeon.ui.SearchStub;
 import com.guzifeng.worddungeon.ui.TopToast;
 import com.guzifeng.worddungeon.ui.ResultView;
 import com.guzifeng.worddungeon.ui.SettingsView;
@@ -64,6 +66,8 @@ public class MainActivity extends AppCompatActivity {
     public int runCards = 0;
 
     private HomeView home;
+    /** 主页下拉搜索覆盖层面板（打开时非 null；收起动画结束后置 null）。 */
+    private SearchPanelView searchPanel;
     private BattleView battle;
     private ResultView result;
     private WrongbookView wrongbook;
@@ -131,6 +135,7 @@ public class MainActivity extends AppCompatActivity {
 
         // View 创建全部防御化：任何页面构造失败都不阻断启动
         try { home = new HomeView(this); } catch (Throwable e) { Log.e(TAG, "HomeView 构造失败", e); }
+        if (home != null) home.setOnPullDownListener(this::openSearch);
         try { battle = new BattleView(this); } catch (Throwable e) { Log.e(TAG, "BattleView 构造失败", e); }
         try { result = new ResultView(this); } catch (Throwable e) { Log.e(TAG, "ResultView 构造失败", e); }
         try { wrongbook = new WrongbookView(this); } catch (Throwable e) { Log.e(TAG, "WrongbookView 构造失败", e); }
@@ -256,6 +261,30 @@ public class MainActivity extends AppCompatActivity {
     /** V13.0：根容器（彩蛋全屏动画挂载用）。 */
     public FrameLayout root() {
         return root;
+    }
+
+    // ── 主页下拉搜索面板（前端纵切）─────────────────────────────────────────
+    // SearchFn 注入点：当前接临时 SearchStub.query；集成换接 BackendRouter.search 时，
+    // 仅需把下面 lambda 改为调用真实后端路由，面板与手势逻辑无需改动。
+
+    /** 下拉呼出搜索面板：加到根 FrameLayout 之上，MATCH_PARENT 覆盖。 */
+    private void openSearch() {
+        if (searchPanel != null) return;
+        SearchPanelView.SearchFn fn = (q, b, l) ->
+                SearchStub.query(getApplicationContext(), q, b, l);
+        SearchPanelView panel = new SearchPanelView(this, fn);
+        panel.setBook(book);
+        panel.setOnClosed(() -> searchPanel = null);
+        searchPanel = panel;
+        root.addView(panel, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        panel.open();
+    }
+
+    /** 收起搜索面板（动画结束后面板自行从 root 移除并回调置空）。 */
+    private void closeSearch() {
+        if (searchPanel == null) return;
+        searchPanel.close();
     }
 
     /** GAP-08：冷启恢复用户上次的词书/难度/快刷档选择。 */
@@ -388,6 +417,11 @@ public class MainActivity extends AppCompatActivity {
      *  由 OnBackPressedDispatcher 回调驱动（兼容 targetSdk36+ predictive back），
      *  逻辑与旧 onBackPressed() 完全一致，仅主页退出改为直接 finish() 避免回环。 */
     private void handleBackNavigation() {
+        // 搜索面板打开时，返回键先关面板；关闭后再走原页面层级返回逻辑
+        if (searchPanel != null) {
+            closeSearch();
+            return;
+        }
         switch (screen) {
             case BATTLE:
                 if (battle != null) battle.onBack(); else show(Screen.HOME);
