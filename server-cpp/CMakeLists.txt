@@ -32,3 +32,33 @@ foreach(m wordbank srs quiz)
   target_link_libraries(test_${m} PRIVATE wd_core pthread)
   add_test(NAME ${m} COMMAND test_${m} WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endforeach()
+
+# ───────────────────────── CLI 背单词核心层（复用 v165 冻结核心）─────────────────────────
+# v165 冻结静态库 wdcore_static（词库 / SRS / 搜索 / 进度记录）；源文件原样复用，不做修改。
+# 非 Android 构建排除 jni_bridge（与 v165/CMakeLists.txt 同一过滤口径）。
+set(WD165_SRC
+  v165/src/routes_dispatch.cpp
+  v165/src/routes_game.cpp
+  v165/src/routes_meta.cpp
+  v165/src/routes_quiz.cpp
+  v165/src/search.cpp
+  v165/src/state.cpp
+  v165/src/word_bank165.cpp)
+add_library(wdcore_static STATIC ${WD165_SRC})
+target_include_directories(wdcore_static PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/v165/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+target_compile_options(wdcore_static PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
+add_library(cli_core STATIC cli/src/core.cpp)
+target_include_directories(cli_core PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/cli/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/v165/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+target_compile_options(cli_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
+add_executable(test_cli_core cli/tests/test_cli_core.cpp)
+target_link_libraries(test_cli_core PRIVATE cli_core
+  -Wl,--whole-archive wdcore_static -Wl,--no-whole-archive)
+add_test(NAME cli_core COMMAND test_cli_core
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
