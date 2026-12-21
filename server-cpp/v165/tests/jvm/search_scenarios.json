@@ -1,0 +1,316 @@
+{
+ "cases": [
+  {
+   "name": "exact_the",
+   "query": "the",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "exact_mid",
+   "query": "plunge",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "exact_program",
+   "query": "program",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "exact_program_cs",
+   "query": "program",
+   "book": "cs",
+   "limit": 50
+  },
+  {
+   "name": "exact_program_gaokao",
+   "query": "program",
+   "book": "gaokao",
+   "limit": 50
+  },
+  {
+   "name": "prefix1_a",
+   "query": "a",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "prefix1_e",
+   "query": "e",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "prefix2_ap",
+   "query": "ap",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "prefix2_co",
+   "query": "co",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "prefix3_pro",
+   "query": "pro",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "prefix3_th",
+   "query": "th",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "prefix4_prog",
+   "query": "prog",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "prefix4_ther",
+   "query": "ther",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "substring_tion",
+   "query": "tion",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "substring_ing",
+   "query": "ing",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "substring_man",
+   "query": "man",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "substring_com",
+   "query": "com",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "mixed_tHe",
+   "query": "tHe",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "mixed_PROgram",
+   "query": "PROgram",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "mixed_AbAnDoN",
+   "query": "AbAnDoN",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "empty",
+   "query": "",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "whitespace_only",
+   "query": "   ",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "whitespace_pad",
+   "query": "  the  ",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "nohit_zzzzq",
+   "query": "zzzzq",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "longer_than_word",
+   "query": "antidisestablishmentarianism",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "unicode_cn",
+   "query": "程序",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "unicode_accent",
+   "query": "éclair",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "unicode_diaeresis",
+   "query": "zö",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "limit3_tion",
+   "query": "tion",
+   "book": "",
+   "limit": 3
+  },
+  {
+   "name": "limit0_ing",
+   "query": "ing",
+   "book": "",
+   "limit": 0
+  },
+  {
+   "name": "limit_huge",
+   "query": "a",
+   "book": "",
+   "limit": 100000
+  },
+  {
+   "name": "limit_book_cs",
+   "query": "pro",
+   "book": "cs",
+   "limit": 5
+  },
+  {
+   "name": "random_00",
+   "query": "attl",
+   "book": "cet4",
+   "limit": 3
+  },
+  {
+   "name": "random_01",
+   "query": "coll",
+   "book": "",
+   "limit": 10
+  },
+  {
+   "name": "random_02",
+   "query": "bala",
+   "book": "cs",
+   "limit": 50
+  },
+  {
+   "name": "random_03",
+   "query": "niti",
+   "book": "cs",
+   "limit": 10
+  },
+  {
+   "name": "random_04",
+   "query": "CKE",
+   "book": "",
+   "limit": 50
+  },
+  {
+   "name": "random_05",
+   "query": "Mex",
+   "book": "cs",
+   "limit": 50
+  },
+  {
+   "name": "random_06",
+   "query": "BRUN",
+   "book": "",
+   "limit": 3
+  },
+  {
+   "name": "random_07",
+   "query": "dra",
+   "book": "",
+   "limit": 10
+  },
+  {
+   "name": "random_08",
+   "query": "ME",
+   "book": "gaokao",
+   "limit": 3
+  },
+  {
+   "name": "random_09",
+   "query": "pre",
+   "book": "",
+   "limit": 100000
+  },
+  {
+   "name": "random_10",
+   "query": "UN",
+   "book": "cs",
+   "limit": 3
+  },
+  {
+   "name": "random_11",
+   "query": "supe",
+   "book": "gaokao",
+   "limit": 3
+  },
+  {
+   "name": "random_12",
+   "query": "au",
+   "book": "",
+   "limit": 100000
+  },
+  {
+   "name": "random_13",
+   "query": "uo",
+   "book": "",
+   "limit": 100000
+  },
+  {
+   "name": "random_14",
+   "query": "tr",
+   "book": "gaokao",
+   "limit": 100000
+  },
+  {
+   "name": "random_15",
+   "query": "ji",
+   "book": "gaokao",
+   "limit": 10
+  },
+  {
+   "name": "random_16",
+   "query": "tw",
+   "book": "cet4",
+   "limit": 50
+  },
+  {
+   "name": "random_17",
+   "query": "chi",
+   "book": "",
+   "limit": 10
+  },
+  {
+   "name": "random_18",
+   "query": "NOW",
+   "book": "cs",
+   "limit": 100000
+  },
+  {
+   "name": "random_19",
+   "query": "red",
+   "book": "cet4",
+   "limit": 10
+  }
+ ]
+}

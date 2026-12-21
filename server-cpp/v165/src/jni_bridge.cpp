@@ -3,6 +3,7 @@
 #include <string>
 #include "v165/routes.h"
 #include "v165/word_bank165.h"
+#include "v165/search.h"
 
 using namespace wd165;
 
@@ -50,6 +51,25 @@ Java_com_guzifeng_worddungeon_server_NativeCore_nativeDispatch(JNIEnv* env, jcla
 JNIEXPORT void JNICALL
 Java_com_guzifeng_worddungeon_server_NativeCore_nativeRelease(JNIEnv*, jclass, jlong handle) {
     delete reinterpret_cast<WordBank165*>(handle);
+}
+
+// 主页搜索（只读）：复用现有 WordBank165* handle，不出 State/mutations/RNG。
+JNIEXPORT jstring JNICALL
+Java_com_guzifeng_worddungeon_server_NativeCore_nativeSearch(JNIEnv* env, jclass, jlong handle,
+                                                            jstring query, jstring book,
+                                                            jint limit) {
+    std::string out;
+    try {
+        auto* bank = reinterpret_cast<WordBank165*>(handle);
+        if (!bank) throw std::runtime_error("native 未初始化");
+        json res = searchWords(*bank, jstr(env, query), jstr(env, book), limit);
+        out = res.dump();
+    } catch (const std::exception& e) {
+        json err; err["error"] = e.what(); out = err.dump();
+    } catch (...) {
+        out = "{\"error\":\"native unknown exception\"}";
+    }
+    return env->NewStringUTF(out.c_str());
 }
 
 }  // extern "C"
