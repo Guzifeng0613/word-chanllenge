@@ -439,8 +439,10 @@ public class MainActivity extends AppCompatActivity {
      *  由 OnBackPressedDispatcher 回调驱动（兼容 targetSdk36+ predictive back），
      *  逻辑与旧 onBackPressed() 完全一致，仅主页退出改为直接 finish() 避免回环。 */
     private void handleBackNavigation() {
-        // 搜索面板打开时，返回键先关面板；关闭后再走原页面层级返回逻辑
+        // 搜索面板打开时返回层级：详情浮层 → 结果列表（保留查询词/滚动位置）→ 收起面板 → 原页面层级。
+        // 手势与返回键同走 OnBackPressedDispatcher → 本方法，路径一致。
         if (searchPanel != null) {
+            if (searchPanel.dismissDetailIfOpen()) return;
             closeSearch();
             return;
         }

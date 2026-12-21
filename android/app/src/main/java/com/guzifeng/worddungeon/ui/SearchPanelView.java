@@ -28,8 +28,9 @@ import java.util.concurrent.Executors;
 /**
  * 主页下拉搜索覆盖层面板（前端纵切）。
  *
- * 结构：全屏半透明遮罩 + 顶部输入栏（输入框 / 清空按钮 / 「共 N 条」计数）+ 面板内可滚动结果列表；
- * 行点按进入只读词条详情浮层（不改动任何游戏状态）。面板最大高度 = 屏高 62%。
+ * 结构：全屏覆盖层（铺满整屏，不再露出底部主页）+ 顶部输入栏（输入框 / 清空按钮 / 「共 N 条」计数 / 收起按钮）
+ * + 面板内可滚动结果列表（占满剩余屏高）；行点按进入只读词条详情浮层（不改动任何游戏状态）。
+ * 返回层级：详情浮层打开时系统返回/返回手势先关浮层回到结果列表（保留查询词与滚动位置），再返回才收起面板。
  *
  * 数据源经构造注入的 {@link SearchFn} 调用；集成时由 MainActivity 把换接后的
  * BackendRouter.search 以同一函数式接口传入即可，面板内部无需改动。
@@ -43,8 +44,6 @@ public class SearchPanelView extends FrameLayout {
 
     private static final int LIMIT = 50;
     private static final long DEBOUNCE_MS = 250;
-    /** 面板高度占屏高比例上限。 */
-    private static final float MAX_HEIGHT_RATIO = 0.62f;
 
     private final SearchFn fn;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -85,17 +84,15 @@ public class SearchPanelView extends FrameLayout {
         // 点按遮罩空白处收起（content 自身消费点击，不冒泡到这里）
         setOnClickListener(v -> close());
 
-        int screenH = getResources().getDisplayMetrics().heightPixels;
-        int maxH = (int) (screenH * MAX_HEIGHT_RATIO);
-
+        // 全屏覆盖：content 铺满整屏（不再限高 62%），结果列表占满剩余屏高
         content = new LinearLayout(getContext());
         content.setOrientation(LinearLayout.VERTICAL);
         content.setGravity(Gravity.CENTER_HORIZONTAL);
         content.setPadding(dp(14), dp(14), dp(14), dp(14));
-        content.setBackground(Ui.card(18, Ui.BG1, 1, Ui.LINE));
+        content.setBackground(Ui.card(0, Ui.BG1, 0, Ui.LINE));
         content.setClickable(true);   // 阻断内容区点击穿透到遮罩
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, maxH, Gravity.TOP);
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
         content.setLayoutParams(cp);
 
         content.addView(buildTopBar());
@@ -147,6 +144,12 @@ public class SearchPanelView extends FrameLayout {
         countLab = Ui.text(getContext(), "共 0 条", 11, Ui.MUT, false);
         countLab.setPadding(dp(6), 0, dp(4), 0);
         bar.addView(countLab);
+
+        // 全屏后遮罩空白不再可点，顶栏提供显式「收起」入口（与返回/上滑同路径 close()）
+        TextView collapse = Ui.text(getContext(), "收起", 13, Ui.CYAN, true);
+        collapse.setPadding(dp(8), dp(8), dp(4), dp(8));
+        collapse.setOnClickListener(v -> close());
+        bar.addView(collapse);
         return bar;
     }
 
@@ -158,9 +161,10 @@ public class SearchPanelView extends FrameLayout {
         return y >= top - dp(4) && y <= bottom + dp(4);
     }
 
-    /** 合格上滑：起点在顶栏条带、位移超 touchSlop、主方向向上；同一手势只触发一次。 */
+    /** 合格上滑：起点在顶栏条带、位移超 touchSlop、主方向向上；同一手势只触发一次。
+     *  详情浮层打开时上滑不收起面板（返回层级：先关浮层）。 */
     private boolean qualifiesUp(float x, float y) {
-        if (!swipeRegion || swipeHandled) return false;
+        if (!swipeRegion || swipeHandled || isDetailOpen()) return false;
         int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
         float dx = x - swipeX;
         float dy = y - swipeY;
@@ -365,6 +369,18 @@ public class SearchPanelView extends FrameLayout {
 
     private void hideDetail() {
         detailLayer.setVisibility(GONE);
+    }
+
+    /** 详情浮层是否打开（供返回层级链查询）。 */
+    public boolean isDetailOpen() {
+        return detailLayer != null && detailLayer.getVisibility() == VISIBLE;
+    }
+
+    /** 返回层级：详情浮层打开时先关浮层回到结果列表（保留查询词与滚动位置），返回 true 表示已消费本次返回。 */
+    public boolean dismissDetailIfOpen() {
+        if (!isDetailOpen()) return false;
+        hideDetail();
+        return true;
     }
 
     // ── 展开 / 收起 ────────────────────────────────────────────────────────
