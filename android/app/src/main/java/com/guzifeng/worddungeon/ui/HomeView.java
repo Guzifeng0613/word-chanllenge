@@ -77,50 +77,88 @@ public class HomeView extends LinearLayout {
     /** 注册下拉呼出监听器（MainActivity 打开搜索面板）。 */
     public void setOnPullDownListener(Runnable r) { this.pullDownListener = r; }
 
+    /** 起点是否落在主页顶部 banner 一带（banner 为首个子 View）。 */
+    private boolean inTopRegion(float y) {
+        View banner = getChildCount() > 0 ? getChildAt(0) : null;
+        int regionBottom = banner != null ? banner.getBottom() : getHeight() / 3;
+        return y <= regionBottom + dp(12);
+    }
+
     /**
-     * 下拉手势拦截：DOWN 记录起点；MOVE 超过系统 touchSlop 且主方向向下、
-     * 起点在主页顶部 banner 一带时拦截并回调监听器一次。
-     * 未超 slop / 方向不符 / 起点不在顶部区域均不拦截，卡片与按钮点按不受影响。
-     * 主页本无滚动，无需 nested-scroll 协调。
+     * 合格下拉判定（onInterceptTouchEvent 与 onTouchEvent 两条路径共用）：
+     * 起点在顶部 banner 区、位移超系统 touchSlop、主方向向下；同一手势只触发一次。
+     */
+    private boolean qualifiesPull(float evX, float evY) {
+        if (!pullRegion || pullHandled) return false;
+        int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        float dx = evX - pullDownX;
+        float dy = evY - pullDownY;
+        return dy > slop && Math.abs(dy) > Math.abs(dx);
+    }
+
+    /** 触发一次下拉呼出回调（呼出后置 pullHandled，手势内不重复触发）。 */
+    private void firePullDown() {
+        pullHandled = true;
+        if (pullDownListener != null) pullDownListener.run();
+    }
+
+    private void resetPullGesture() {
+        pullHandled = false;
+        pullRegion = false;
+    }
+
+    /**
+     * 可点 child 路径：DOWN 仍先派给子 View；MOVE 判定为合格下拉时拦截偷走手势，
+     * child 随后收 CANCEL、不会触发点击。未超 slop / 方向不符 / 非顶部区域不拦截。
      */
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
-        int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 pullDownX = ev.getX();
                 pullDownY = ev.getY();
                 pullHandled = false;
-                // banner 为首个子 View；起点落在 banner 底部以下的卡片/按钮区不触发下拉
-                View banner = getChildCount() > 0 ? getChildAt(0) : null;
-                int regionBottom = banner != null ? banner.getBottom() : getHeight() / 3;
-                pullRegion = ev.getY() <= regionBottom + dp(12);
+                pullRegion = inTopRegion(ev.getY());
                 return false;
-            case MotionEvent.ACTION_MOVE: {
-                if (!pullRegion || pullHandled) return false;
-                float dx = ev.getX() - pullDownX;
-                float dy = ev.getY() - pullDownY;
-                if (dy > slop && Math.abs(dy) > Math.abs(dx)) {
-                    pullHandled = true;
-                    if (pullDownListener != null) pullDownListener.run();
+            case MotionEvent.ACTION_MOVE:
+                if (qualifiesPull(ev.getX(), ev.getY())) {
+                    firePullDown();
                     return true;   // 拦截后续手势，避免误触子 View 点按
                 }
                 return false;
-            }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                pullHandled = false;
-                pullRegion = false;
+                resetPullGesture();
                 return false;
         }
         return false;
     }
 
-    /** 已拦截的下拉手势由本视图消费，不再向下/回传给子 View。 */
+    /**
+     * 非点击区路径：banner 内文本/徽章等子 View 不可点、不消费 DOWN，
+     * 若 onTouchEvent 的 DOWN 不返回 true，本视图不会成为触摸目标，后续 MOVE 收不到。
+     * 因此 DOWN 记录起点并返回 true 保留目标；MOVE 在此完成下拉判定；UP/CANCEL 复位。
+     */
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
-        if (pullHandled) return true;
-        return super.onTouchEvent(ev);
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                pullDownX = ev.getX();
+                pullDownY = ev.getY();
+                pullHandled = false;
+                pullRegion = inTopRegion(ev.getY());
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (qualifiesPull(ev.getX(), ev.getY())) {
+                    firePullDown();
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                resetPullGesture();
+                return true;
+        }
+        return true;
     }
 
     // ── ① home-banner：等级圆徽 + 标题 + 连续天数 + XP 进度 ──
