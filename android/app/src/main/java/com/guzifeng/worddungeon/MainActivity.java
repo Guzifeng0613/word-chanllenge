@@ -22,7 +22,6 @@ import com.guzifeng.worddungeon.ui.PositionEditorView;
 import com.guzifeng.worddungeon.ui.BattleView;
 import com.guzifeng.worddungeon.ui.HomeView;
 import com.guzifeng.worddungeon.ui.SearchPanelView;
-import com.guzifeng.worddungeon.ui.SearchStub;
 import com.guzifeng.worddungeon.ui.TopToast;
 import com.guzifeng.worddungeon.ui.ResultView;
 import com.guzifeng.worddungeon.ui.SettingsView;
@@ -263,15 +262,38 @@ public class MainActivity extends AppCompatActivity {
         return root;
     }
 
-    // ── 主页下拉搜索面板（前端纵切）─────────────────────────────────────────
-    // SearchFn 注入点：当前接临时 SearchStub.query；集成换接 BackendRouter.search 时，
-    // 仅需把下面 lambda 改为调用真实后端路由，面板与手势逻辑无需改动。
+    // ── 主页下拉搜索面板 ────────────────────────────────────────────────────
+    // SearchFn 接真实后端：BackendRouter.search（native KMP 优先、内部回退 Java KMP）；
+    // 后端尚未就绪(router==null)或异常时直接用 Java KMP 镜像 + WordBank 单例兜底。
 
     /** 下拉呼出搜索面板：加到根 FrameLayout 之上，MATCH_PARENT 覆盖。 */
     private void openSearch() {
         if (searchPanel != null) return;
-        SearchPanelView.SearchFn fn = (q, b, l) ->
-                SearchStub.query(getApplicationContext(), q, b, l);
+        SearchPanelView.SearchFn fn = (q, b, l) -> {
+            BackendRouter r = router;
+            if (r != null) {
+                try {
+                    return r.search(q, b, l);
+                } catch (Throwable t) {
+                    Log.e(TAG, "search 失败，回退 Java KMP", t);
+                }
+            }
+            try {
+                return com.guzifeng.worddungeon.server.SearchKmp.query(
+                        com.guzifeng.worddungeon.core.WordBank.init(getApplicationContext()), q, b, l);
+            } catch (Throwable t) {
+                Log.e(TAG, "search Java 回退失败", t);
+                try {
+                    JSONObject empty = new JSONObject();
+                    empty.put("query", q == null ? "" : q.trim());
+                    empty.put("total", 0);
+                    empty.put("results", new org.json.JSONArray());
+                    return empty;
+                } catch (Throwable ignore) {
+                    return new JSONObject();
+                }
+            }
+        };
         SearchPanelView panel = new SearchPanelView(this, fn);
         panel.setBook(book);
         panel.setOnClosed(() -> searchPanel = null);
