@@ -58,6 +58,18 @@ public class BackendRouter {
         }
     }
 
+    /** 主页搜索（只读）：native 就绪优先走 C++，失败/未就绪回退 Java KMP 引擎。 */
+    public JSONObject search(String query, String book, int limit) throws Exception {
+        if (nativeReady) {
+            try {
+                return nativeCore.search(query, book, limit);
+            } catch (Throwable t) {
+                android.util.Log.e("BackendRouter", "native 搜索失败，回退 Java 引擎", t);
+            }
+        }
+        return SearchKmp.query(WordBank.get(), query, book, limit);
+    }
+
     /** P1：导出全量学习数据（只读）。 */
     public JSONObject backup() throws Exception { return store.buildBackup(); }
 

@@ -213,7 +213,17 @@ public class NativeCore {
         return o.getJSONObject("response");
     }
 
+    /** 主页搜索（只读）：native 未就绪抛 IllegalStateException；返回契约 JSON。 */
+    public JSONObject search(String query, String book, int limit) throws Exception {
+        if (!ready) throw new IllegalStateException("native 未就绪");
+        String res = nativeSearch(handle, query == null ? "" : query, book == null ? "" : book, limit);
+        JSONObject o = new JSONObject(res);
+        if (o.has("error")) throw new RuntimeException(o.optString("error"));
+        return o;
+    }
+
     private native long nativeInit(String wordbooksJson, String confuseGroupsJson);
     private native String nativeDispatch(long handle, String route, String method, String bodyJson, String stateJson);
     private native void nativeRelease(long handle);
+    private native String nativeSearch(long handle, String query, String book, int limit);
 }
