@@ -32,3 +32,15 @@ foreach(m wordbank srs quiz)
   target_link_libraries(test_${m} PRIVATE wd_core pthread)
   add_test(NAME ${m} COMMAND test_${m} WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endforeach()
+
+# ---------------- CLI 前端（TUI + 像素渲染层，不依赖 wd_core） ----------------
+add_library(tui STATIC cli/tui/tui.cpp)
+target_include_directories(tui PUBLIC cli)
+target_compile_options(tui PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
+add_library(pixel STATIC cli/pixel/pixel.cpp)
+target_include_directories(pixel PUBLIC cli)
+target_compile_options(pixel PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
+add_executable(cli_fe_demo cli/demo/main.cpp)
+target_link_libraries(cli_fe_demo PRIVATE tui pixel pthread)
