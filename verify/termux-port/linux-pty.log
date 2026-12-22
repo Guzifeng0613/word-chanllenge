@@ -5,4 +5,5 @@ PTY halfblock: OK
 PTY search_result: OK
 PTY cursor_show: OK
 PTY ansi_clear: OK
-PTY bytes: 39227
+PTY bytes: 38248
+[exit] 0

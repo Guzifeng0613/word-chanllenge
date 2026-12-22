@@ -1,1 +1,2 @@
 ECHO restored: True | ICANON restored: True
+[exit] 0 (ECHO/ICANON restored)

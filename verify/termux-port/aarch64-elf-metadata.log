@@ -1,18 +1,23 @@
-== dynamic deliverable: build-termux-ndk/wordcli ==
--rwxr-xr-x 1 user user 7130416 Dec 22 17:47 build-termux-ndk/wordcli
-build-termux-ndk/wordcli: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, BuildID[sha1]=7bbf88067881cc41d023838d4248bcae3a9f73be, with debug_info, not stripped
+== static deliverable: build-termux-ndk-static/wordcli (stripped) ==
+1713200
+build-termux-ndk-static/wordcli: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, stripped
 -- interp --
-  0x00000270 2f737973 74656d2f 62696e2f 6c696e6b /system/bin/link
-  0x00000280 65723634 00                         er64.
+(none: static ELF, no interpreter)
 -- NEEDED --
+(none)
+
+== dynamic fallback: build-termux-ndk/wordcli ==
+7131400
+build-termux-ndk/wordcli: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, BuildID[sha1]=d658aa6d287bd2c800f019e304f1eef37fc2170d
  0x0000000000000001 (NEEDED)             Shared library: [libm.so]
  0x0000000000000001 (NEEDED)             Shared library: [libdl.so]
  0x0000000000000001 (NEEDED)             Shared library: [libc.so]
 
-== static qemu verification: build-termux-ndk-static/wordcli ==
--rwxr-xr-x 1 user user 9879968 Dec 22 17:48 build-termux-ndk-static/wordcli
-build-termux-ndk-static/wordcli: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, with debug_info, not stripped
+== static test_cli_core ==
+9698936
+build-termux-ndk-static/test_cli_core: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked
 
-== test_cli_core (dynamic) ==
--rwxr-xr-x 1 user user 6971696 Dec 22 17:47 build-termux-ndk/test_cli_core
-build-termux-ndk/test_cli_core: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, BuildID[sha1]=f1272e971fd030b08eebde21bd8a47a0b9da0960, with debug_info, not stripped
+== deliverable zip binary ==
+1713200
+../wordcli-termux-deliverable/wordcli: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, stripped
+cf7eb5d9e55e6e60df27e11c31df8797  ../wordcli-termux-deliverable/wordcli

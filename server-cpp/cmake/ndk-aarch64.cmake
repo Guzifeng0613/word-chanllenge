@@ -6,7 +6,9 @@
 #   cmake --build build-termux-ndk -j4 --target wordcli test_cli_core
 #
 # 链接口径：libc++ 静态（c++_static）+ 静态 compiler-rt（NDK 默认等价 -static-libgcc）；
-# Bionic 无静态 libc，libc / libm / libdl 动态链接（由 Android/Termux 自带 Bionic 提供）。
+# 默认动态链接 Bionic libc/libm/libdl（由 Android/Termux 自带 Bionic 提供）。
+# 静态变体（交付口径）：配置时追加 -DCMAKE_EXE_LINKER_FLAGS=-static，把 Bionic
+# 静态库一并编入，产物无 interpreter、无 NEEDED，可在 qemu-aarch64 用户态直接加载。
 
 set(ANDROID_NDK /home/user/toolchain/android-sdk/ndk/29.0.13113456
     CACHE PATH "Android NDK root")

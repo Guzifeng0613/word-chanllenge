@@ -1,0 +1,3 @@
+wordcli (headless). 命令: /learn /review /search /stats /wrong /book /help /quit
+bye
+[exit] 0 (no-arg, stdin=/dev/null, exe-dir data)

@@ -1,10 +1,8 @@
-== Windows mingw artifacts ==
--rwxr-xr-x 1 user user 3535032 Dec 22 17:58 build-win/test_cli_core.exe
--rwxr-xr-x 1 user user 3595502 Dec 22 17:58 build-win/wordcli.exe
+== rebuilt MinGW PE (merged HEAD 01f16d2) ==
 build-win/wordcli.exe: PE32+ executable (console) x86-64, for MS Windows
--- PE deps --
 	DLL Name: KERNEL32.dll
 	DLL Name: msvcrt.dll
 
-== wine64 smoke ==
-wine64-stable wine-6.0.3 (Ubuntu 6.0.3~repack-1)
+build-win/test_cli_core.exe: PE32+ executable (console) x86-64, for MS Windows
+	DLL Name: KERNEL32.dll
+	DLL Name: msvcrt.dll

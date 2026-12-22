@@ -1,0 +1,25 @@
+wordcli (headless). 命令: /learn /review /search /stats /wrong /book /help /quit
+> /stats
+词书=全部 总=8920 在学=0 掌握=0 到期=0 θ=1.5 今日新=0 答对=0/0
+> /learn
+进入答题会话（/exit 退出）。
+[judge] art.  the — 判断正确释义
+  1. 液晶显示器, 改变目录
+  2. 喝醉了的
+  3. 使丧胆, 使惊骇
+  4. 那
+  (输入选项序号或选项文本)
+✘ 错误 the  期望: 那
+[judge] n.  anisotropy — 判断正确释义
+  1. 各向异性
+  2. 编辑, 编校
+  3. 金枪鱼, 金枪鱼肉
+  4. 子集, 子设备
+  (输入选项序号或选项文本)
+> /search apple
+搜索 "apple" 共 3 条:
+  apple  n.  苹果, 家伙  [exact]
+  Appleton  n.  阿普尔顿  [prefix]
+  pineapple  n.  凤梨, 菠萝  [substring]
+bye
+[exit] 0

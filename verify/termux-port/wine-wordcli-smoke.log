@@ -22,3 +22,4 @@ wordcli (headless). 命令: /learn /review /search /stats /wrong /book /help /qu
   Appleton  n.  阿普尔顿  [prefix]
   pineapple  n.  凤梨, 菠萝  [substring]
 bye
+[exit] 0
