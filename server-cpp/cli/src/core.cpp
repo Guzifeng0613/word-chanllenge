@@ -59,7 +59,13 @@ bool Core::load(const std::string& wordbooks, const std::string& groups,
     std::string wbJson = readfile(wordbooks);
     std::string cgJson = readfile(groups);
     if (wbJson.empty()) return false;
-    bank.parse(wbJson, cgJson);
+    // 崩溃级小修（评测 B-2，须注明）：词库 JSON 非法时 parse 抛异常原先未捕获致 SIGABRT(134)；
+    // 现捕获后返回 false，由 main 走与"词库缺失"一致的友好报错 + exit 1。
+    try {
+        bank.parse(wbJson, cgJson);
+    } catch (...) {
+        return false;
+    }
 
     // 默认状态
     theta = 1.5;
