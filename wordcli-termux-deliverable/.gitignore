@@ -1,0 +1,4 @@
+# 构建产物与打包文件不入库；仅 README-Termux.md 纳入版本管理。
+wordcli
+data/
+*.zip

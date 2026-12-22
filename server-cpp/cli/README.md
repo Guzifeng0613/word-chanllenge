@@ -98,7 +98,9 @@ cmake --build build-cli -j4
 词库资产默认位于 `../android/app/src/main/assets/data/`（相对 `server-cpp`）；`load` 由调用方传入绝对/相对路径。
 ## 二、前端（TUI + 像素渲染层）
 
-C++17，Linux，无外部依赖（仅 termios / poll / ANSI 转义 / wcwidth）。不依赖背单词 core，
+C++17，Linux/Windows/Android(Termux)，无外部依赖（仅 termios / poll / ANSI 转义）。
+显示宽度与 UTF-8 解码为内置实现（区间表 + 自写解码），不依赖 locale / mbrtowc / wcwidth，
+POSIX / Windows / Bionic 同一套口径。不依赖背单词 core，
 core 由独立模块接入；本目录只提供终端交互壳、命令式 REPL 与像素动画渲染。
 
 ## 目录

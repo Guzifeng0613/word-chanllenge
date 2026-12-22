@@ -1,0 +1,8 @@
+PTY help_text: OK
+PTY truecolor_fg: OK
+PTY truecolor_bg: OK
+PTY halfblock: OK
+PTY search_result: OK
+PTY cursor_show: OK
+PTY ansi_clear: OK
+PTY bytes: 39227

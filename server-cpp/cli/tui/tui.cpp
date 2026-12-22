@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <cwchar>
 #include <sstream>
 
 #ifdef _WIN32
@@ -17,7 +16,6 @@
   #include <termios.h>
   #include <unistd.h>
   #include <poll.h>
-  #include <wchar.h>
 #endif
 
 namespace cli {
@@ -50,8 +48,9 @@ std::size_t nextBoundary(const std::string& s, std::size_t pos) {
   return std::min(s.size(), pos + static_cast<std::size_t>(l));
 }
 
-#ifdef _WIN32
 // 解码 UTF-8 子串为首码点（非法序列回退为单字节）。
+// POSIX / Windows / Android(Bionic) 共用同一套自写解码，不依赖
+// mbrtowc / wcwidth / setlocale：Bionic locale 支持有限，glibc 下语义不变。
 std::uint32_t decodeCp(const std::string& s, std::size_t start, std::size_t end) {
   unsigned char c = static_cast<unsigned char>(s[start]);
   if (c < 0x80) return c;
@@ -65,7 +64,7 @@ std::uint32_t decodeCp(const std::string& s, std::size_t start, std::size_t end)
   return cp;
 }
 
-// Windows 显示宽度区间表：与 Linux wcwidth（east_asian_width W/F）口径对齐；
+// 显示宽度区间表：与 wcwidth（east_asian_width W/F）口径对齐；
 // CJK / 全角 / 假名谚文 / emoji 平面 = 2；✔ ✘ › ▀ ▄ 等 BMP 符号 = 1。
 int codepointWidth(std::uint32_t cp) {
   auto in = [](std::uint32_t c, std::uint32_t a, std::uint32_t b) { return c >= a && c <= b; };
@@ -90,15 +89,6 @@ int codepointWidth(std::uint32_t cp) {
 int glyphWidth(const std::string& s, std::size_t start, std::size_t end) {
   return codepointWidth(decodeCp(s, start, end));
 }
-#else
-int glyphWidth(const std::string& s, std::size_t start, std::size_t end) {
-  wchar_t wc = 0;
-  std::mbstate_t ps = std::mbstate_t();
-  std::mbrtowc(&wc, s.c_str() + start, end - start, &ps);
-  int w = wcwidth(wc);
-  return w > 0 ? w : 1;
-}
-#endif
 
 #ifdef _WIN32
 Tui* g_activeTui = nullptr;

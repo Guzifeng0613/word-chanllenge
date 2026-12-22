@@ -11,3 +11,6 @@ __pycache__/
 *.apk
 *.apk
 artifacts/
+
+# Termux 交付打包产物（二进制/数据/zip 不入库）
+wordcli-termux-deliverable.zip
