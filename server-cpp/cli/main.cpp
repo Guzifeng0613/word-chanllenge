@@ -7,14 +7,83 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <sstream>
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+  #include <windows.h>
+#endif
+
 using namespace cli;
 
 namespace {
+
+#ifdef _WIN32
+// 取当前 exe 所在目录（GetModuleFileNameW → UTF-8）。失败回退当前目录。
+std::string exeDirUtf8() {
+    wchar_t wbuf[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, wbuf, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return ".";
+    std::wstring wpath(wbuf, n);
+    std::size_t slash = wpath.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) return ".";
+    std::wstring wdir = wpath.substr(0, slash);
+    int len = WideCharToMultiByte(CP_UTF8, 0, wdir.c_str(),
+                                  static_cast<int>(wdir.size()),
+                                  nullptr, 0, nullptr, nullptr);
+    if (len <= 0) return ".";
+    std::string out(static_cast<std::size_t>(len), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wdir.c_str(),
+                        static_cast<int>(wdir.size()), &out[0], len,
+                        nullptr, nullptr);
+    return out;
+}
+
+// stdin 是真实控制台（非管道 / 文件重定向）时返回 true；此时才允许读控制台输入。
+bool stdinIsRealConsole() {
+    HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD mode = 0;
+    return GetConsoleMode(h, &mode) != 0;
+}
+
+// 致命错误退出：原因同时写 stderr 与 stdout（避免双击启动后控制台随退出关闭、
+// 看不到报错）；仅在 Windows 真实控制台下打印暂停提示并等待一个按键，
+// 管道 / headless（stdin 被重定向）不阻塞。
+[[noreturn]] void fatalExit(const std::string& msg, int code) {
+    std::cerr << msg << "\n";
+    std::cout << msg << "\n";
+    std::fflush(stdout);
+    std::fflush(stderr);
+#ifdef _WIN32
+    if (stdinIsRealConsole()) {
+        std::cout << "按任意键退出…\n";
+        std::fflush(stdout);
+        HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+        FlushConsoleInputBuffer(h);
+        // 仅在 GetConsoleMode 成功的有效控制台句柄下读控制台输入；
+        // 循环到一次按键（忽略焦点 / 鼠标等其它记录）。
+        while (stdinIsRealConsole()) {
+            INPUT_RECORD rec;
+            DWORD read = 0;
+            if (!ReadConsoleInputW(h, &rec, 1, &read) || read == 0) break;
+            if (rec.EventType == KEY_EVENT && rec.Event.KeyEvent.bKeyDown) break;
+        }
+    }
+#endif
+    std::exit(code);
+}
+#endif
+
+#ifdef _WIN32
+bool hasArg(int argc, char** argv, const std::string& key) {
+    for (int i = 1; i < argc - 1; ++i) if (key == argv[i]) return true;
+    return false;
+}
+#endif
 
 struct App {
     Core core;
@@ -243,17 +312,47 @@ std::string argVal(int argc, char** argv, const std::string& key, const std::str
 
 int main(int argc, char** argv) {
     App app;
-    app.dataDir = argVal(argc, argv, "--data", "../android/app/src/main/assets/data");
+#ifdef _WIN32
+    // Windows：未显式 --data 时，默认取 exe 自身目录旁的 data/（交付包布局：
+    // wordcli.exe 与 data/ 同级），双击启动也能按 exe 位置定位词库；
+    // 显式 --data 仍按相对当前工作目录（CWD）的原语义。POSIX 默认路径保持
+    // 相对 CWD 不变，确保 Linux 零回归。
+    std::string defaultData;
+    if (!hasArg(argc, argv, "--data")) {
+        defaultData = exeDirUtf8() + "\\data";
+    } else {
+        defaultData = "../android/app/src/main/assets/data";
+    }
+#else
+    std::string defaultData = "../android/app/src/main/assets/data";
+#endif
+    app.dataDir = argVal(argc, argv, "--data", defaultData);
     const char* home = getenv("HOME");
 #ifdef _WIN32
     if (!home) home = getenv("USERPROFILE");  // Windows 回退用户目录
 #endif
     app.profile = argVal(argc, argv, "--profile",
                          std::string(home ? home : ".") + "/.wordcli-profile.json");
-    if (!app.core.load(app.dataDir + "/wordbooks.json",
-                       app.dataDir + "/confuse-groups.json", app.profile)) {
-        std::cerr << "词库加载失败: " << app.dataDir << "\n";
+
+    std::string wbPath = app.dataDir + "/wordbooks.json";
+    std::string cgPath = app.dataDir + "/confuse-groups.json";
+    if (!app.core.load(wbPath, cgPath, app.profile)) {
+        std::error_code ec;
+        std::string reason;
+        if (!std::filesystem::exists(wbPath, ec) || !std::filesystem::exists(cgPath, ec)) {
+            reason = "词库加载失败：未在数据目录找到词库文件（" + app.dataDir +
+                     "）。请确认 data/ 与程序位于同一目录，"
+                     "或用 --data 指定词库目录。";
+        } else {
+            reason = "词库加载失败：词库 JSON 解析失败或文件不可读（目录: " +
+                     app.dataDir + "）。";
+        }
+#ifdef _WIN32
+        fatalExit(reason, 1);
+#else
+        std::cerr << reason << "\n";
         return 1;
+#endif
     }
     app.registerCommands();
     if (!app.tui.init()) { /* 非 tty 降级 */ }
