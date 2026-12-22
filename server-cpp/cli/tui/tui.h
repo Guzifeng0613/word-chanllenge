@@ -1,12 +1,20 @@
-// CLI 终端 TUI 层：termios raw 模式 + ANSI 真彩 + 离屏帧缓冲 + 行编辑器 + 命令式 REPL。
-// 仅依赖 termios / poll / ANSI 转义序列，无外部库；headless（非 tty）环境可降级运行。
+// CLI 终端 TUI 层：双后端（POSIX termios / Windows Console VT）+ ANSI 真彩
+// + 离屏帧缓冲 + 行编辑器 + 命令式 REPL。
+// 公共 API（init/shutdown/pollEvent/cols/rows/isTty/beginFrame/endFrame/
+// clear/put/refreshSize）两后端一致；平台相关成员分别条件编译，无外部库依赖；
+// headless（非 tty）环境可降级运行。
 #pragma once
 
 #include <functional>
 #include <map>
 #include <string>
-#include <termios.h>
 #include <vector>
+
+#ifdef _WIN32
+  #include <windows.h>
+#else
+  #include <termios.h>
+#endif
 
 namespace cli {
 
@@ -53,12 +61,12 @@ public:
   Tui(const Tui&) = delete;
   Tui& operator=(const Tui&) = delete;
 
-  // 进入 raw 模式（关闭回显/规范模式，VMIN=0 VTIME=0 非阻塞）；非 tty 时降级，不改动 termios。
+  // 进入 raw 模式（关闭回显/规范模式，非阻塞）；非 tty 时降级，不改动控制台。
   bool init();
-  // 恢复原 termios、显示光标；幂等。
+  // 恢复原终端模式/代码页、显示光标；幂等。
   void shutdown();
 
-  // poll(stdin, timeout_ms) 非阻塞取事件；SIGWINCH 优先产出 Resize。
+  // poll(timeout_ms) 非阻塞取事件；终端尺寸变化优先产出 Resize。
   Event pollEvent(int timeout_ms);
 
   int cols() const { return cols_; }
@@ -71,7 +79,7 @@ public:
   void clear();
   void put(int x, int y, const std::string& ansiText);
 
-  // 从 TIOCGWINSZ 刷新行列数。
+  // 刷新行列数（POSIX 读 TIOCGWINSZ；Windows 读 CONSOLE_SCREEN_BUFFER_INFO）。
   void refreshSize();
 
 private:
@@ -83,15 +91,30 @@ private:
   };
   bool tty_ = false;
   bool inited_ = false;
+#ifdef _WIN32
+  HANDLE hIn_ = INVALID_HANDLE_VALUE;
+  HANDLE hOut_ = INVALID_HANDLE_VALUE;
+  DWORD origInMode_ = 0;
+  DWORD origOutMode_ = 0;
+  UINT origInCP_ = 0;
+  UINT origOutCP_ = 0;
+  bool ctrlHandlerSet_ = false;
+#else
   termios orig_{};
+#endif
   int cols_ = 80, rows_ = 24;
   std::vector<Cell> buf_;
   std::vector<Cell> prev_;
   std::string pending_;  // 内核读入但尚未解析完的残留字节
 
   Event readEvent();
+  Event drainPending();  // 解析 pending_ 残留字节（两后端共用）
   Event parseEscape(const std::string& seq);
   void ensureBuffer();
+  void writeOut(const std::string& s);  // 平台相关输出通道
+#ifdef _WIN32
+  void processKey(const KEY_EVENT_RECORD& key);
+#endif
 };
 
 // 会话 transcript 一行

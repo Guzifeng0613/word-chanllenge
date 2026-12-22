@@ -1,26 +1,33 @@
 #include "tui.h"
 
-#include <signal.h>
-#include <sys/ioctl.h>
-#include <termios.h>
-#include <unistd.h>
-#include <poll.h>
-#include <wchar.h>
-
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <sstream>
 
+#ifdef _WIN32
+  #include <windows.h>
+#else
+  #include <signal.h>
+  #include <sys/ioctl.h>
+  #include <termios.h>
+  #include <unistd.h>
+  #include <poll.h>
+  #include <wchar.h>
+#endif
+
 namespace cli {
 
 namespace {
 
+#ifndef _WIN32
 volatile sig_atomic_t g_winch = 0;
 void onWinch(int) { g_winch = 1; }
+#endif
 
 int utf8Len(unsigned char c) {
   if (c < 0x80) return 1;
@@ -43,6 +50,47 @@ std::size_t nextBoundary(const std::string& s, std::size_t pos) {
   return std::min(s.size(), pos + static_cast<std::size_t>(l));
 }
 
+#ifdef _WIN32
+// 解码 UTF-8 子串为首码点（非法序列回退为单字节）。
+std::uint32_t decodeCp(const std::string& s, std::size_t start, std::size_t end) {
+  unsigned char c = static_cast<unsigned char>(s[start]);
+  if (c < 0x80) return c;
+  int l = utf8Len(c);
+  if (start + static_cast<std::size_t>(l) > end) return c;
+  std::uint32_t cp = 0;
+  if (l == 2) cp = c & 0x1F;
+  else if (l == 3) cp = c & 0x0F;
+  else cp = c & 0x07;
+  for (int k = 1; k < l; ++k) cp = (cp << 6) | (static_cast<unsigned char>(s[start + k]) & 0x3F);
+  return cp;
+}
+
+// Windows 显示宽度区间表：与 Linux wcwidth（east_asian_width W/F）口径对齐；
+// CJK / 全角 / 假名谚文 / emoji 平面 = 2；✔ ✘ › ▀ ▄ 等 BMP 符号 = 1。
+int codepointWidth(std::uint32_t cp) {
+  auto in = [](std::uint32_t c, std::uint32_t a, std::uint32_t b) { return c >= a && c <= b; };
+  if (in(cp, 0x1100, 0x115F)) return 2;   // Hangul Jamo choseong
+  if (cp == 0x2329 || cp == 0x232A) return 2;
+  if (in(cp, 0x2E80, 0x303E)) return 2;   // CJK 部首补充 / CJK 标点
+  if (in(cp, 0x3040, 0x33FF)) return 2;  // 假名 / 谚文音节 / CJK 兼容
+  if (in(cp, 0x3400, 0x4DBF)) return 2;  // CJK 扩展 A
+  if (in(cp, 0x4E00, 0x9FFF)) return 2;   // CJK 统一表意
+  if (in(cp, 0xA000, 0xA4CF)) return 2;   // Yi 音节
+  if (in(cp, 0xAC00, 0xD7A3)) return 2;   // Hangul 音节
+  if (in(cp, 0xF900, 0xFAFF)) return 2;   // CJK 兼容表意
+  if (in(cp, 0xFE30, 0xFE4F)) return 2;   // CJK 兼容形式
+  if (in(cp, 0xFF00, 0xFF60)) return 2;   // 全角 ASCII / 半角片假名起始
+  if (in(cp, 0xFFE0, 0xFFE6)) return 2;   // 全角符号
+  if (in(cp, 0x1F300, 0x1FAFF)) return 2; // emoji / 扩展象形平面
+  if (in(cp, 0x20000, 0x2FFFD)) return 2; // CJK 扩展 B–F
+  if (in(cp, 0x30000, 0x3FFFD)) return 2; // CJK 扩展 G
+  return 1;
+}
+
+int glyphWidth(const std::string& s, std::size_t start, std::size_t end) {
+  return codepointWidth(decodeCp(s, start, end));
+}
+#else
 int glyphWidth(const std::string& s, std::size_t start, std::size_t end) {
   wchar_t wc = 0;
   std::mbstate_t ps = std::mbstate_t();
@@ -50,6 +98,16 @@ int glyphWidth(const std::string& s, std::size_t start, std::size_t end) {
   int w = wcwidth(wc);
   return w > 0 ? w : 1;
 }
+#endif
+
+#ifdef _WIN32
+Tui* g_activeTui = nullptr;
+BOOL WINAPI ctrlHandler(DWORD type) {
+  if (g_activeTui) g_activeTui->shutdown();  // CTRL_C / CTRL_CLOSE 时恢复控制台
+  (void)type;
+  return TRUE;
+}
+#endif
 
 }  // namespace
 
@@ -72,6 +130,41 @@ Tui::Tui() = default;
 Tui::~Tui() { shutdown(); }
 
 bool Tui::init() {
+#ifdef _WIN32
+  hIn_ = GetStdHandle(STD_INPUT_HANDLE);
+  hOut_ = GetStdHandle(STD_OUTPUT_HANDLE);
+  DWORD inMode = 0, outMode = 0;
+  bool inOk = hIn_ != INVALID_HANDLE_VALUE && GetConsoleMode(hIn_, &inMode);
+  bool outOk = hOut_ != INVALID_HANDLE_VALUE && GetConsoleMode(hOut_, &outMode);
+  tty_ = inOk && outOk;
+  refreshSize();
+
+  if (!tty_) {
+    inited_ = true;
+    return true;  // headless：管道/重定向，不改动控制台模式与代码页
+  }
+
+  origInMode_ = inMode;
+  origOutMode_ = outMode;
+  origInCP_ = GetConsoleCP();
+  origOutCP_ = GetConsoleOutputCP();
+  SetConsoleOutputCP(CP_UTF8);
+  SetConsoleCP(CP_UTF8);
+
+  DWORD newOut = outMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT;
+  SetConsoleMode(hOut_, newOut);
+
+  DWORD newIn = inMode;
+  newIn &= ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
+  newIn |= ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS;
+  SetConsoleMode(hIn_, newIn);
+
+  g_activeTui = this;
+  SetConsoleCtrlHandler(ctrlHandler, TRUE);
+  ctrlHandlerSet_ = true;
+
+  writeOut("\x1b[2J\x1b[H");  // 清屏并回原点
+#else
   tty_ = isatty(STDIN_FILENO) != 0 && isatty(STDOUT_FILENO) != 0;
   refreshSize();
 
@@ -95,8 +188,8 @@ bool Tui::init() {
   raw.c_cc[VTIME] = 0;
   if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0) return false;
 
-  std::fputs("\x1b[2J\x1b[H", stdout);  // 清屏并回原点
-  std::fflush(stdout);
+  writeOut("\x1b[2J\x1b[H");  // 清屏并回原点
+#endif
 
   inited_ = true;
   return true;
@@ -104,20 +197,47 @@ bool Tui::init() {
 
 void Tui::shutdown() {
   if (!inited_) return;
+#ifdef _WIN32
+  if (tty_) {
+    if (ctrlHandlerSet_) {
+      SetConsoleCtrlHandler(ctrlHandler, FALSE);
+      ctrlHandlerSet_ = false;
+    }
+    g_activeTui = nullptr;
+    SetConsoleMode(hIn_, origInMode_);
+    SetConsoleMode(hOut_, origOutMode_);
+    SetConsoleCP(origInCP_);
+    SetConsoleOutputCP(origOutCP_);
+    writeOut("\x1b[?25h");  // 恢复光标显示
+  }
+#else
   if (tty_) {
     tcsetattr(STDIN_FILENO, TCSANOW, &orig_);
-    std::fputs("\x1b[?25h", stdout);  // 恢复光标显示
-    std::fflush(stdout);
+    writeOut("\x1b[?25h");  // 恢复光标显示
   }
+#endif
   inited_ = false;
 }
 
 void Tui::refreshSize() {
+#ifdef _WIN32
+  if (!tty_) return;
+  CONSOLE_SCREEN_BUFFER_INFO info;
+  if (GetConsoleScreenBufferInfo(hOut_, &info)) {
+    int c = info.srWindow.Right - info.srWindow.Left + 1;
+    int r = info.srWindow.Bottom - info.srWindow.Top + 1;
+    if (c > 0 && r > 0) {
+      cols_ = c;
+      rows_ = r;
+    }
+  }
+#else
   struct winsize ws;
   if (ioctl(STDIN_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0 && ws.ws_row > 0) {
     cols_ = ws.ws_col;
     rows_ = ws.ws_row;
   }
+#endif
 }
 
 void Tui::ensureBuffer() {
@@ -162,13 +282,82 @@ Event Tui::parseEscape(const std::string& seq) {
   return e;
 }
 
+#ifdef _WIN32
+void Tui::processKey(const KEY_EVENT_RECORD& k) {
+  bool ctrl = (k.dwControlKeyState & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) != 0;
+  WORD vk = k.wVirtualKeyCode;
+  wchar_t ch = k.uChar.UnicodeChar;
+
+  if (ctrl) {
+    switch (vk) {
+      case 'U': pending_.push_back('\x15'); return;
+      case 'W': pending_.push_back('\x17'); return;
+      case 'C': pending_.push_back('\x03'); return;
+      case 'D': pending_.push_back('\x04'); return;
+      default: break;
+    }
+  }
+
+  switch (vk) {
+    case VK_RETURN: pending_.push_back('\r'); return;
+    case VK_BACK: pending_.push_back('\x7f'); return;
+    case VK_TAB: pending_.push_back('\t'); return;
+    case VK_ESCAPE: pending_.push_back('\x1b'); return;
+    case VK_DELETE: pending_.append("\x1b[3~"); return;
+    case VK_HOME: pending_.append("\x1b[H"); return;
+    case VK_END: pending_.append("\x1b[F"); return;
+    case VK_LEFT: pending_.append("\x1b[D"); return;
+    case VK_RIGHT: pending_.append("\x1b[C"); return;
+    case VK_UP: pending_.append("\x1b[A"); return;
+    case VK_DOWN: pending_.append("\x1b[B"); return;
+    default: break;
+  }
+
+  if (ch != 0) {
+    if (ch == 0x03 || ch == 0x04) { pending_.push_back(static_cast<char>(ch)); return; }
+    char utf8[4];
+    int len = WideCharToMultiByte(CP_UTF8, 0, &ch, 1, utf8, sizeof(utf8), nullptr, nullptr);
+    if (len > 0) pending_.append(utf8, static_cast<std::size_t>(len));
+  }
+}
+#endif
+
 Event Tui::readEvent() {
+#ifdef _WIN32
+  if (!tty_) {
+    char buf[512];
+    DWORD rd = 0;
+    BOOL ok = ReadFile(hIn_, buf, sizeof(buf), &rd, nullptr);
+    if (!ok || rd == 0) {
+      if (pending_.empty()) return Event{Event::Eof, Event::None, "", 0, 0};
+      return drainPending();
+    }
+    pending_.append(buf, static_cast<std::size_t>(rd));
+    return drainPending();
+  }
+
+  INPUT_RECORD recs[64];
+  DWORD n = 0;
+  if (!PeekConsoleInputW(hIn_, recs, 64, &n) || n == 0) return drainPending();
+  ReadConsoleInputW(hIn_, recs, n, &n);
+  for (DWORD i = 0; i < n; ++i) {
+    if (recs[i].EventType != KEY_EVENT) continue;
+    const KEY_EVENT_RECORD& k = recs[i].Event.KeyEvent;
+    if (!k.bKeyDown) continue;
+    processKey(k);
+  }
+  return drainPending();
+#else
   char buf[512];
   ssize_t n = read(STDIN_FILENO, buf, sizeof(buf));
   if (n > 0) pending_.append(buf, static_cast<std::size_t>(n));
   if (n < 0) return Event{Event::Tick, Event::None, "", 0, 0};
   if (n == 0 && pending_.empty()) return Event{Event::Eof, Event::None, "", 0, 0};
+  return drainPending();
+#endif
+}
 
+Event Tui::drainPending() {
   while (!pending_.empty()) {
     unsigned char c = static_cast<unsigned char>(pending_[0]);
 
@@ -182,6 +371,10 @@ Event Tui::readEvent() {
         pending_.erase(0, j + 1);
         return parseEscape(seq);
       }
+#ifdef _WIN32
+      pending_.erase(0, 1);
+      return Event{Event::Key, Event::Escape, "", 0, 0};
+#else
       // 孤立 ESC：非阻塞探一次后续字节，避免吞掉紧随的 CSI 首字节。
       pollfd p{STDIN_FILENO, POLLIN, 0};
       poll(&p, 1, 5);
@@ -195,6 +388,7 @@ Event Tui::readEvent() {
       }
       pending_.erase(0, 1);
       return Event{Event::Key, Event::Escape, "", 0, 0};
+#endif
     }
 
     switch (c) {
@@ -204,7 +398,15 @@ Event Tui::readEvent() {
       case '\t': pending_.erase(0, 1); return Event{Event::Key, Event::Tab, "", 0, 0};
       case '\x15': pending_.erase(0, 1); return Event{Event::Key, Event::CtrlU, "", 0, 0};
       case '\x17': pending_.erase(0, 1); return Event{Event::Key, Event::CtrlW, "", 0, 0};
-      case '\x03': pending_.erase(0, 1); return Event{Event::Key, Event::Escape, "", 0, 0};
+      case '\x03':
+#ifdef _WIN32
+        pending_.erase(0, 1); return Event{Event::Eof, Event::None, "", 0, 0};
+#else
+        pending_.erase(0, 1); return Event{Event::Key, Event::Escape, "", 0, 0};
+#endif
+#ifdef _WIN32
+      case '\x04': pending_.erase(0, 1); return Event{Event::Eof, Event::None, "", 0, 0};
+#endif
       default: break;
     }
 
@@ -223,6 +425,25 @@ Event Tui::readEvent() {
 }
 
 Event Tui::pollEvent(int timeout_ms) {
+#ifdef _WIN32
+  // 无 SIGWINCH：每次轮询控制台窗口尺寸，变化发 Resize。
+  if (tty_) {
+    int oc = cols_, or_ = rows_;
+    refreshSize();
+    if (cols_ != oc || rows_ != or_) {
+      Event e;
+      e.type = Event::Resize;
+      e.cols = cols_;
+      e.rows = rows_;
+      return e;
+    }
+  }
+  if (!pending_.empty()) return readEvent();
+  if (WaitForSingleObject(hIn_, static_cast<DWORD>(timeout_ms)) != WAIT_OBJECT_0) {
+    return Event{Event::Tick, Event::None, "", 0, 0};
+  }
+  return readEvent();
+#else
   if (g_winch) {
     g_winch = 0;
     refreshSize();
@@ -237,6 +458,7 @@ Event Tui::pollEvent(int timeout_ms) {
   int r = poll(&p, 1, timeout_ms);
   if (r <= 0) return Event{Event::Tick, Event::None, "", 0, 0};
   return readEvent();
+#endif
 }
 
 void Tui::put(int x, int y, const std::string& ansiText) {
@@ -315,6 +537,21 @@ void Tui::put(int x, int y, const std::string& ansiText) {
   }
 }
 
+void Tui::writeOut(const std::string& s) {
+#ifdef _WIN32
+  if (tty_ && hOut_ != INVALID_HANDLE_VALUE) {
+    DWORD wr = 0;
+    WriteConsoleA(hOut_, s.data(), static_cast<DWORD>(s.size()), &wr, nullptr);
+  } else {
+    std::fwrite(s.data(), 1, s.size(), stdout);
+    std::fflush(stdout);
+  }
+#else
+  std::fputs(s.c_str(), stdout);
+  std::fflush(stdout);
+#endif
+}
+
 void Tui::endFrame() {
   if (!tty_) return;  // headless 不向终端写帧
   ensureBuffer();
@@ -358,8 +595,7 @@ void Tui::endFrame() {
   }
 
   out << "\x1b[?25h";
-  std::fputs(out.str().c_str(), stdout);
-  std::fflush(stdout);
+  writeOut(out.str());
   prev_ = buf_;
 }
 

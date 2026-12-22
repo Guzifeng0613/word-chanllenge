@@ -245,6 +245,9 @@ int main(int argc, char** argv) {
     App app;
     app.dataDir = argVal(argc, argv, "--data", "../android/app/src/main/assets/data");
     const char* home = getenv("HOME");
+#ifdef _WIN32
+    if (!home) home = getenv("USERPROFILE");  // Windows 回退用户目录
+#endif
     app.profile = argVal(argc, argv, "--profile",
                          std::string(home ? home : ".") + "/.wordcli-profile.json");
     if (!app.core.load(app.dataDir + "/wordbooks.json",
