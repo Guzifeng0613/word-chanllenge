@@ -138,16 +138,30 @@ bool Tui::init() {
   origOutMode_ = outMode;
   origInCP_ = GetConsoleCP();
   origOutCP_ = GetConsoleOutputCP();
+
+  // 控制台初始化任一环节失败（代码页 / VT 启用 / 输入模式设置）时，安全回退
+  // headless：恢复已改动的模式与代码页，标记非 tty，返回 false 由上层降级，
+  // 不得在无效句柄上继续调用控制台 API 导致早期崩溃。
+  auto degrade = [&]() -> bool {
+    if (hOut_ != INVALID_HANDLE_VALUE) SetConsoleMode(hOut_, origOutMode_);
+    if (hIn_ != INVALID_HANDLE_VALUE) SetConsoleMode(hIn_, origInMode_);
+    if (origOutCP_ != 0) SetConsoleOutputCP(origOutCP_);
+    if (origInCP_ != 0) SetConsoleCP(origInCP_);
+    tty_ = false;
+    inited_ = true;
+    return false;
+  };
+
   SetConsoleOutputCP(CP_UTF8);
   SetConsoleCP(CP_UTF8);
 
   DWORD newOut = outMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT;
-  SetConsoleMode(hOut_, newOut);
+  if (!SetConsoleMode(hOut_, newOut)) return degrade();
 
   DWORD newIn = inMode;
   newIn &= ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
   newIn |= ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS;
-  SetConsoleMode(hIn_, newIn);
+  if (!SetConsoleMode(hIn_, newIn)) return degrade();
 
   g_activeTui = this;
   SetConsoleCtrlHandler(ctrlHandler, TRUE);
@@ -326,6 +340,11 @@ Event Tui::readEvent() {
     return drainPending();
   }
 
+  // ReadConsoleInputW 仅在有效控制台句柄下调用；句柄无效时按 Eof / 残留处理。
+  if (hIn_ == INVALID_HANDLE_VALUE) {
+    if (pending_.empty()) return Event{Event::Eof, Event::None, "", 0, 0};
+    return drainPending();
+  }
   INPUT_RECORD recs[64];
   DWORD n = 0;
   if (!PeekConsoleInputW(hIn_, recs, 64, &n) || n == 0) return drainPending();
@@ -429,6 +448,7 @@ Event Tui::pollEvent(int timeout_ms) {
     }
   }
   if (!pending_.empty()) return readEvent();
+  if (hIn_ == INVALID_HANDLE_VALUE) return Event{Event::Tick, Event::None, "", 0, 0};
   if (WaitForSingleObject(hIn_, static_cast<DWORD>(timeout_ms)) != WAIT_OBJECT_0) {
     return Event{Event::Tick, Event::None, "", 0, 0};
   }
