@@ -48,7 +48,6 @@ public class ResultView extends FrameLayout {
     public ResultView(Context c) {
         super(c);
         act = (MainActivity) c;
-        setBackground(new AmbientBackground());
 
         shell = column();
         addView(shell, new LayoutParams(-1, -1));
@@ -173,7 +172,7 @@ public class ResultView extends FrameLayout {
         } else {
             heading = win ? "远征通关" : "远征未通关";
             note = win ? "击败深渊领主，完成 " + GameConfig.LAYER_COUNT + " 层远征"
-                    : "抵达第 " + layer + " 层，已记录本局进度";
+                    : "抵达第 " + layer + " 层，击败 " + kills + " 个敌人";
         }
         LinearLayout panel = panel();
         LinearLayout top = row();
@@ -192,11 +191,8 @@ public class ResultView extends FrameLayout {
         divider(panel);
 
         LinearLayout performance = row();
-        GoalDial gauge = new GoalDial(act, Ui.BLUE);
-        LinearLayout label = column();
-        label.addView(centered(accuracy + "%", 21, Ui.TXT, true));
-        label.addView(centered("正确率", 12, Ui.MUT, false));
-        gauge.addView(label, new LayoutParams(-2, -2, Gravity.CENTER));
+        GoalDial gauge = new GoalDial(act, "正确率", Ui.BLUE);
+        gauge.setPercent(accuracy);
         gauge.post(() -> gauge.setProgress(accuracy / 100f));
         performance.addView(gauge, dp(96), dp(96));
         performance.addView(spacer(20));
@@ -244,9 +240,12 @@ public class ResultView extends FrameLayout {
         LinearLayout cell = column();
         LinearLayout top = row();
         top.setGravity(Gravity.CENTER);
-        top.addView(Ui.icon(act, icon, 16, color));
-        top.addView(spacer(4));
-        top.addView(Ui.text(act, title, 12, Ui.MUT, false));
+        Configuration cfg = getResources().getConfiguration();
+        if (cfg.screenWidthDp >= 72 + 225 * cfg.fontScale) {
+            top.addView(Ui.icon(act, icon, 16, color));
+            top.addView(spacer(4));
+        }
+        top.addView(centered(title, 12, Ui.MUT, false));
         cell.addView(top);
         cell.addView(spacer(3));
         TextView number = centered(value, 18, color, true);
@@ -443,7 +442,6 @@ public class ResultView extends FrameLayout {
 
     @Override protected void onDetachedFromWindow() {
         removeCallbacks(celebrate);
-        if (getBackground() instanceof AmbientBackground) ((AmbientBackground) getBackground()).stop();
         super.onDetachedFromWindow();
     }
 
