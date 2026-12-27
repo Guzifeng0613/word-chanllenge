@@ -3,6 +3,7 @@ package com.guzifeng.worddungeon;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Rect;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
@@ -16,6 +17,7 @@ import com.guzifeng.worddungeon.core.GameConfig;
 import com.guzifeng.worddungeon.core.WordRec;
 import com.guzifeng.worddungeon.server.BackendRouter;
 import com.guzifeng.worddungeon.store.ProgressStore;
+import com.guzifeng.worddungeon.ui.HomeView;
 import com.guzifeng.worddungeon.ui.RewardDrawView;
 import com.guzifeng.worddungeon.ui.ShopView;
 import com.guzifeng.worddungeon.ui.SpringView;
@@ -64,6 +66,26 @@ public class NativeUiTest {
             assertNull(find(a.root(), "地狱"));
             click(a, "远征");
             require(a, "开始远征");
+        });
+    }
+
+    @Test public void launchButtonStaysInViewOnSmallPhonesAndAfterRotation() {
+        app.onActivity(a -> {
+            HomeView home = new HomeView(a);
+            for (int[] dp : new int[][]{{320, 568}, {592, 296}, {384, 760}}) {
+                int width = Ui.dp(a, dp[0]), height = Ui.dp(a, dp[1]);
+                home.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                home.layout(0, 0, width, height);
+                View label = find(home, "开始远征");
+                assertNotNull(label);
+                View button = (View) label.getParent();
+                Rect box = new Rect();
+                button.getDrawingRect(box);
+                home.offsetDescendantRectToMyCoords(button, box);
+                assertTrue("Clipped " + box, new Rect(0, 0, width, height).contains(box));
+                assertTrue(box.height() >= Ui.dp(a, 44));
+            }
         });
     }
 

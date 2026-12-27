@@ -128,6 +128,9 @@ public class BattleView extends FrameLayout {
 
     // UI
     private LinearLayout content;
+    private LinearLayout board, questionPanel, controlsPanel;
+    private View enemyGap, questionFlex, controlsFlex;
+    private boolean split, shortWindow;
     private ScrollView scroll;
     private TextView topTxt, enemyName, quickCount;
     private MonsterPortrait portrait;
@@ -204,22 +207,30 @@ public class BattleView extends FrameLayout {
             }
         });
         content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        LinearLayout page = column();
-        page.setPadding(0, dpc(7), 0, dpc(10));
-        scroll.addView(page, new LayoutParams(-1, -2));
+        board = row();
+        board.setOrientation(LinearLayout.VERTICAL);
+        board.setPadding(0, dpc(7), 0, dpc(10));
+        scroll.addView(board, new LayoutParams(-1, -2));
+        questionPanel = column();
+        controlsPanel = column();
+        board.addView(questionPanel, new LinearLayout.LayoutParams(-1, -2, .95f));
+        board.addView(controlsPanel, new LinearLayout.LayoutParams(-1, -2, 1f));
         enemySection = column();
         buildEnemy(enemySection);
-        page.addView(enemySection);
-        page.addView(spacer(compact ? 10 : 14));
-        page.addView(new View(c), new LinearLayout.LayoutParams(-1, 0, .95f));
-        buildQuestion(page);
-        page.addView(spacer(compact ? 8 : 12));
+        questionPanel.addView(enemySection);
+        enemyGap = spacer(compact ? 10 : 14);
+        questionPanel.addView(enemyGap);
+        questionFlex = new View(c);
+        questionPanel.addView(questionFlex, new LinearLayout.LayoutParams(-1, 0, 1f));
+        buildQuestion(questionPanel);
+        controlsPanel.setPadding(0, dp(compact ? 8 : 12), 0, 0);
         answerArea = new FrameLayout(c);
-        page.addView(answerArea, new LinearLayout.LayoutParams(-1, -2));
+        controlsPanel.addView(answerArea, new LinearLayout.LayoutParams(-1, -2));
         comboSection = column();
         buildCombo(comboSection);
-        page.addView(comboSection);
-        page.addView(new View(c), new LinearLayout.LayoutParams(-1, 0, 1f));
+        controlsPanel.addView(comboSection);
+        controlsFlex = new View(c);
+        controlsPanel.addView(controlsFlex, new LinearLayout.LayoutParams(-1, 0, 1f));
         buildPlayer();
         effects = new BattleEffects(c);
         addView(effects, new LayoutParams(-1, -1));
@@ -447,18 +458,49 @@ public class BattleView extends FrameLayout {
         return m;
     }
 
+    /** 只调整现有面板的位置，旋转或拉出键盘不重新出题，不重启倒计时。 */
+    private void arrangeBoard(boolean landscape, boolean shortHeight) {
+        split = landscape;
+        shortWindow = shortHeight;
+        board.setOrientation(split ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        board.setPadding(0, shortHeight ? 0 : dpc(7), 0, shortHeight ? dp(3) : dpc(10));
+        LinearLayout.LayoutParams left = (LinearLayout.LayoutParams) questionPanel.getLayoutParams();
+        LinearLayout.LayoutParams right = (LinearLayout.LayoutParams) controlsPanel.getLayoutParams();
+        left.width = right.width = split ? 0 : LayoutParams.MATCH_PARENT;
+        right.leftMargin = split ? dp(14) : 0;
+        questionFlex.setVisibility(split ? GONE : VISIBLE);
+        controlsFlex.setVisibility(split ? GONE : VISIBLE);
+        controlsPanel.setPadding(0, split ? 0 : dp(compact ? 8 : 12), 0, 0);
+        content.setPadding(dp(16), shortHeight ? 0 : dp(6), dp(16), shortHeight ? dp(4) : dp(10));
+        enemyGap.getLayoutParams().height = shortHeight ? dp(5) : dp(compact ? 10 : 14);
+        int edge = shortHeight ? dp(4) : dpc(9);
+        enemySummary.setPadding(dp(11), edge, dp(12), edge);
+        int pad = shortHeight ? dp(6) : dpc(13);
+        playerHudBox.setPadding(dp(13), pad, dp(13), pad);
+        qbox.setPadding(dp(split ? 13 : 18), shortHeight ? dp(7) : dpc(16),
+                dp(split ? 13 : 18), shortHeight ? dp(7) : dpc(18));
+        qBody.setPadding(0, shortHeight ? dp(3) : dpc(14), 0, shortHeight ? 0 : dpc(6));
+        ((LinearLayout.LayoutParams) clock.getLayoutParams()).topMargin = shortHeight ? dp(5) : dpc(17);
+    }
+
     @Override protected void onMeasure(int w, int h) {
-        int width = MeasureSpec.getSize(w);
-        content.getLayoutParams().width = width > dp(620) ? dp(620) : LayoutParams.MATCH_PARENT;
+        int width = MeasureSpec.getSize(w), height = MeasureSpec.getSize(h);
+        boolean landscape = width >= dp(532) && width > height;
+        boolean shortHeight = height < dp(landscape ? 390 : 620);
+        if (split != landscape || shortWindow != shortHeight) arrangeBoard(landscape, shortHeight);
+        int cap = dp(split ? 980 : 620);
+        content.getLayoutParams().width = width > cap ? cap : LayoutParams.MATCH_PARENT;
+        feedback.getLayoutParams().width = split ? Math.min(width, cap) / 2 : LayoutParams.WRAP_CONTENT;
         // adjustResize 会在键盘展开后给出实际可用高度。按空间逐级收起辅助信息，
         // 让题干、倒计时和输入框同时可见，不改变当前模式本身的显隐状态。
-        int height = MeasureSpec.getSize(h);
         boolean typing = spellInput != null && spellInput.hasFocus();
         enemySection.setVisibility(typing && height < dp(550) ? GONE : VISIBLE);
         comboSection.setVisibility(typing && height < dp(420) ? GONE : VISIBLE);
+        comboSub.setVisibility(split && width < dp(665) ? GONE : VISIBLE);
         boolean small = typing && height < dp(380);
         playerSection.setVisibility(small ? GONE : VISIBLE);
-        promptTxt.setVisibility(small ? GONE : VISIBLE);
+        boolean form = quiz != null && "form".equals(quiz.optString("qtype"));
+        promptTxt.setVisibility((small || (split && shortWindow)) && !form ? GONE : VISIBLE);
         super.onMeasure(w, h);
     }
 
@@ -479,8 +521,17 @@ public class BattleView extends FrameLayout {
             offsetDescendantRectToMyCoords(enemySummary, anchorRect);
             hitY = anchorRect.centerY();
         }
+        int leftCenter = 0, rightCenter = 0;
+        if (split) {
+            controlsPanel.getDrawingRect(anchorRect);
+            offsetDescendantRectToMyCoords(controlsPanel, anchorRect);
+            rightCenter = anchorRect.centerX();
+            questionPanel.getDrawingRect(anchorRect);
+            offsetDescendantRectToMyCoords(questionPanel, anchorRect);
+            leftCenter = anchorRect.centerX();
+        }
         for (BattleMessage message : messages) {
-            message.place(r - l, b - t, messages, questionTop, questionBottom, hitY);
+            message.place(r - l, b - t, messages, questionTop, questionBottom, hitY, leftCenter, rightCenter);
         }
     }
 
@@ -507,7 +558,8 @@ public class BattleView extends FrameLayout {
     private void showSpellingArea() {
         if (spellInput != null && spellInput.hasFocus()) {
             // 只滚到输入框完整可见，避免把下方连击栏一同拉进来挤掉题目和计时。
-            scroll.scrollTo(0, Math.max(0, answerArea.getBottom() + dpc(6) - scroll.getHeight()));
+            int bottom = controlsPanel.getTop() + answerArea.getBottom() + dpc(6);
+            scroll.scrollTo(0, Math.max(0, bottom - scroll.getHeight()));
         }
     }
 
@@ -1234,7 +1286,7 @@ public class BattleView extends FrameLayout {
                 spellInput.setOnFocusChangeListener((field, focused) -> {
                     if (answering) field.setBackground(Ui.card(15, Ui.WHITE, 1, focused ? Ui.BLUE : Ui.LINE));
                 });
-                spellInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+                spellInput.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
                 // V11.5 字母格实时同步（只读不回写，绝不干扰输入顺序/删除键）
                 // V14.0.1 后置强制小写：部分输入法可绕过 InputFilter 直接提交大写，这里兜底
                 //   把 EditText 内容统一转小写（保光标在末尾），保证输入框与字母格永不出现大写。
@@ -1341,51 +1393,98 @@ public class BattleView extends FrameLayout {
         });
     }
 
-    /** 根据可用宽度和选项文本在两列与单列间选择，永远保留完整释义。 */
+    /** 根据面板实际宽度选择行列。窗口变化只布局一次，不重新绑定答案。 */
     private void addOptions(LinearLayout col, JSONArray options) {
         if (options == null || options.length() == 0) throw new IllegalArgumentException("无可用选项");
         Context c = getContext();
-        int width = scroll.getWidth();
-        if (width <= 0) width = Math.min(dp(620), getResources().getDisplayMetrics().widthPixels) - dp(32);
-        boolean stacked = "quick".equals(mode) && width < dp(480);
-        float available = (width - dp(10)) * .5f - dp(58);
+        ChoiceGrid grid = new ChoiceGrid(c, options.length());
         optionMeasure.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 17,
                 getResources().getDisplayMetrics()));
-        for (int i = 0; i < options.length() && !stacked; i++) {
-            String value = options.optString(i);
-            boolean canWrap = value.indexOf(' ') >= 0;
-            for (int j = 0; j < value.length() && !canWrap; j++) {
-                char ch = value.charAt(j);
+        for (int i = 0; i < options.length(); i++) {
+            String option = options.optString(i);
+            boolean canWrap = option.indexOf(' ') >= 0;
+            for (int j = 0; j < option.length() && !canWrap; j++) {
+                char ch = option.charAt(j);
                 canWrap = ch >= '一' && ch <= '鿿';
             }
-            if (optionMeasure.measureText(value) > (canWrap ? available * 2f : available)) stacked = true;
+            float textWidth = optionMeasure.measureText(option) / (canWrap ? 2 : 1);
+            grid.minCellWidth = Math.max(grid.minCellWidth, textWidth + dp(58));
+            LinearLayout button = row();
+            button.setBackground(Ui.glass(17));
+            TextView number = Ui.text(c, Integer.toString(i + 1), 13, Ui.BLUE, true);
+            number.setGravity(Gravity.CENTER);
+            number.setBackground(Ui.card(9, Ui.CARD2, 0, 0));
+            button.addView(number, new LinearLayout.LayoutParams(dp(26), dp(26)));
+            button.addView(spacer(9));
+            TextView label = Ui.text(c, option, 17, Ui.TXT, false);
+            label.setLineSpacing(dp(2), 1f);
+            button.addView(label, weight());
+            button.setContentDescription("选项 " + (i + 1) + "，" + option);
+            bindOption(button, option);
+            grid.addView(button);
         }
-        int columns = stacked ? 1 : 2;
-        for (int i = 0; i < options.length(); i += columns) {
-            if (i > 0) col.addView(spacer(compact ? 7 : 10));
-            LinearLayout line = row();
-            for (int j = i; j < Math.min(i + columns, options.length()); j++) {
-                String option = options.optString(j);
-                LinearLayout button = row();
-                button.setMinimumHeight(dp(stacked ? (compact ? 50 : 64) : (compact ? 58 : 72)));
-                button.setPadding(dp(11), dp(9), dp(10), dp(9));
-                button.setBackground(Ui.glass(17));
-                TextView number = Ui.text(c, Integer.toString(j + 1), 13, Ui.BLUE, true);
-                number.setGravity(Gravity.CENTER);
-                number.setBackground(Ui.card(9, Ui.CARD2, 0, 0));
-                button.addView(number, new LinearLayout.LayoutParams(dp(26), dp(26)));
-                button.addView(spacer(9));
-                TextView label = Ui.text(c, option, stacked ? 18 : 17, Ui.TXT, false);
-                label.setLineSpacing(dp(2), 1f);
-                button.addView(label, weight());
-                button.setContentDescription("选项 " + (j + 1) + "，" + option);
-                bindOption(button, option);
-                // 父行按内容测量，选项以最小触控高度为底线，长释义自由增高。
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-                if (j != i) lp.leftMargin = dp(10);
-                line.addView(button, lp);
+        col.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private final class ChoiceGrid extends FrameLayout {
+        private final int[] heights;
+        private int columns, gap, cell;
+        private float minCellWidth;
+        private boolean tight;
+
+        ChoiceGrid(Context c, int count) {
+            super(c);
+            heights = new int[count];
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = MeasureSpec.getSize(widthSpec);
+            gap = dp(compact || shortWindow ? 7 : 10);
+            boolean stack = !split && (("quick".equals(mode) && width < dp(480))
+                    || (width - gap) * .5f < minCellWidth);
+            int count = stack ? 1 : 2;
+            if (columns != count || tight != shortWindow) {
+                columns = count;
+                tight = shortWindow;
+                for (int i = 0; i < getChildCount(); i++) {
+                    LinearLayout button = (LinearLayout) getChildAt(i);
+                    button.setMinimumHeight(dp(tight ? 58 : stack ? (compact ? 50 : 64) : (compact ? 58 : 72)));
+                    int pad = dp(tight ? 6 : 9);
+                    button.setPadding(dp(tight ? 7 : 11), pad, dp(tight ? 7 : 10), pad);
+                    button.getChildAt(1).getLayoutParams().width = dp(tight ? 5 : 9);
+                    ((TextView) button.getChildAt(2)).setTextSize(tight ? 16 : stack ? 18 : 17);
+                }
             }
-            col.addView(line);
+            cell = (width - gap * (columns - 1)) / columns;
+            int w = MeasureSpec.makeMeasureSpec(cell, MeasureSpec.EXACTLY);
+            int total = 0;
+            for (int row = 0; row < getChildCount(); row += columns) {
+                int end = Math.min(row + columns, getChildCount());
+                int h = 0;
+                for (int j = row; j < end; j++) {
+                    View item = getChildAt(j);
+                    item.measure(w, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                    h = Math.max(h, item.getMeasuredHeight());
+                }
+                for (int j = row; j < end; j++) {
+                    View item = getChildAt(j);
+                    if (item.getMeasuredHeight() != h) item.measure(w, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
+                }
+                heights[row] = h;
+                total += h + (row == 0 ? 0 : gap);
+            }
+            setMeasuredDimension(width, total);
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int top = 0;
+            for (int row = 0; row < getChildCount(); row += columns) {
+                for (int j = 0; j < columns && row + j < getChildCount(); j++) {
+                    int x = j * (cell + gap);
+                    getChildAt(row + j).layout(x, top, x + cell, top + heights[row]);
+                }
+                top += gap + heights[row];
+            }
         }
     }
 

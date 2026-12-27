@@ -48,7 +48,7 @@ public class HomeView extends LinearLayout {
     private final int[] currents = new int[RING_COLORS.length], targets = new int[RING_COLORS.length];
 
     private LinearLayout header, scene, goals, modeCard, config, quickOptions, launch, dock, shortcuts;
-    private TextView goalTitle, review, configName, configDifficulty, launchText, error;
+    private TextView appTitle, goalTitle, review, configName, configDifficulty, launchText, error;
     private ImageView profileArrow;
     private View reviewRow;
     private GoalDial dial;
@@ -91,7 +91,8 @@ public class HomeView extends LinearLayout {
         if (w != previousWidth || h != previousHeight) {
             previousWidth = w;
             previousHeight = h;
-            boolean split = w >= dp(600) && w > h;
+            // 横屏三键导航还会占约 48dp，640dp 宽的手机实际可能只剩 592dp。
+            boolean split = w >= dp(532) && w > h;
             int inset = w < dp(360) ? dp(12) : dp(16);
             int gutter = Math.max(inset, (w - dp(split ? 1032 : 548)) / 2);
             int panel = split ? (w - 2 * gutter - dp(20)) / 2 : w - 2 * gutter;
@@ -102,7 +103,8 @@ public class HomeView extends LinearLayout {
             int gap = dp(10 - compact * 2) + extra / 24;
             int side = panel < dp(305) ? dp(12) : dp(17);
             int top = dp(7 - compact * 3) + extra / 19;
-            int art = Math.min(dp(149 - compact * 18) + extra * 2 / 5, panel * 2 / 3);
+            boolean shallow = split && h < dp(310);
+            int art = shallow ? dp(114) : Math.min(dp(149 - compact * 18) + extra * 2 / 5, panel * 2 / 3);
             body.setOrientation(split ? HORIZONTAL : VERTICAL);
             body.setPadding(gutter, top, gutter, dp(16 - compact * 6));
             overview.setLayoutParams(new LayoutParams(split ? 0 : -1, -2, split ? 1 : 0));
@@ -111,10 +113,11 @@ public class HomeView extends LinearLayout {
             right.topMargin = split ? 0 : gap;
             actions.setLayoutParams(right);
             header.setPadding(dp(3), 0, dp(3), gap / 2);
+            appTitle.setTextSize(panel < dp(265) ? 21 : 26);
             scene.setMinimumHeight(art);
             int skyInset = dp(8 - compact * 5);
             scene.setPadding(0, skyInset, 0, skyInset);
-            int diameter = Math.min(panel * 3 / 8, dp(104 - 14 * compact) + extra / 5);
+            int diameter = Math.min(panel * 3 / 8, shallow ? dp(80) : dp(104 - 14 * compact) + extra / 5);
             dial.setLayoutParams(new LayoutParams(diameter, diameter));
             goals.setPadding(dp(4), gap + dp(3), dp(4), gap + dp(2));
             shortcuts.setMinimumHeight(dp(48 - compact * 4));
@@ -137,9 +140,9 @@ public class HomeView extends LinearLayout {
 
     private void buildProfile() {
         header = row();
-        TextView name = text("单词地下城", 26, Ui.TXT, true);
-        name.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(name, share());
+        appTitle = text("单词地下城", 26, Ui.TXT, true);
+        appTitle.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(appTitle, share());
         LinearLayout more = row();
         more.setMinimumHeight(dp(44));
         more.setBackground(Ui.glass(22));

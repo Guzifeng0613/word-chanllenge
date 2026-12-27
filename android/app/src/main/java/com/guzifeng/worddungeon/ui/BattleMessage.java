@@ -118,7 +118,7 @@ final class BattleMessage extends LinearLayout {
     }
 
     void place(int width, int height, List<BattleMessage> messages,
-               int questionTop, int questionBottom, int hitY) {
+               int questionTop, int questionBottom, int hitY, int leftCenter, int rightCenter) {
         if (getVisibility() != VISIBLE) return;
         int w = getMeasuredWidth(), h = getMeasuredHeight();
         int left = Math.max(gap, Math.min(width - w - gap, Math.round(width * x / 100f) - w / 2));
@@ -126,7 +126,11 @@ final class BattleMessage extends LinearLayout {
         // 只有默认位置跟随题目和敌人。手动指定的位置始终使用已保存的中心坐标。
         if (x == Positions.defaultX(anchor) && y == Positions.defaultY(anchor)) {
             if (damage && hitY > 0) top = Math.max(gap, Math.min(height - h - gap, hitY - h / 2));
-            if (main && questionTop > 0) {
+            if (damage && leftCenter > 0) left = Math.max(gap, leftCenter - w / 2);
+            if (main && rightCenter > 0) {
+                left = Math.max(gap, Math.min(width - w - gap, rightCenter - w / 2));
+                top = Math.max(gap, (height - h) / 2);
+            } else if (main && questionTop > 0) {
                 top = Math.max(gap, Math.min(top, questionTop - h - gap));
                 if (top < hitY + 4 * gap && questionBottom + h + 2 * gap <= height) {
                     top = questionBottom + gap;
