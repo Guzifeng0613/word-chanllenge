@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
@@ -24,6 +25,7 @@ import com.guzifeng.worddungeon.ui.BattleView;
 import com.guzifeng.worddungeon.ui.HomeView;
 import com.guzifeng.worddungeon.ui.TopToast;
 import com.guzifeng.worddungeon.ui.ResultView;
+import com.guzifeng.worddungeon.ui.SearchPanelView;
 import com.guzifeng.worddungeon.ui.SettingsView;
 import com.guzifeng.worddungeon.ui.Sfx;
 import com.guzifeng.worddungeon.ui.StatsView;
@@ -67,6 +69,12 @@ public class MainActivity extends AppCompatActivity {
     public int runCards = 0;
 
     private HomeView home;
+    private SearchPanelView searchPanel;
+    private final OnBackPressedCallback searchBack = new OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() {
+            if (searchPanel != null && !searchPanel.dismissDetailIfOpen()) closeSearch();
+        }
+    };
     private BattleView battle;
     private ResultView result;
     private WrongbookView wrongbook;
@@ -87,6 +95,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, searchBack);
         registerSaflaunchers();
         try {
             createApp();
@@ -158,6 +167,35 @@ public class MainActivity extends AppCompatActivity {
                 if (backendReady && screen != Screen.BATTLE) refreshScreen();
             });
         });
+    }
+
+    /** 查词只覆盖首页，保留当前模式、滚动位置和游戏历史。 */
+    public void openSearch() {
+        if (screen != Screen.HOME || searchPanel != null || isFinishing() || isDestroyed()) return;
+        searchPanel = new SearchPanelView(this);
+        home.animate().cancel();
+        home.setVisibility(View.GONE);
+        root.addView(searchPanel, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        searchBack.setEnabled(true);
+        searchPanel.open();
+    }
+
+    private void closeSearch() {
+        if (searchPanel == null) return;
+        searchBack.setEnabled(false);
+        searchPanel.close();
+        root.removeView(searchPanel);
+        searchPanel = null;
+        home.setTranslationX(0);
+        home.setTranslationY(0);
+        home.setAlpha(1f);
+        home.setVisibility(View.VISIBLE);
+        if (Ui.motion(this)) {
+            home.setAlpha(.84f);
+            home.setTranslationY(Ui.dp(this, 5));
+            home.animate().alpha(1f).translationY(0).setDuration(130).setInterpolator(Ui.EASE).start();
+        }
     }
 
     public BackendRouter router() {
@@ -350,6 +388,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void navigate(Screen target, boolean returning) {
         if (isFinishing() || isDestroyed()) return;
+        if (searchPanel != null) closeSearch();
         Screen previous = screen;
         boolean first = root.getChildCount() == 0;
         if (target == previous && !first) return;
@@ -414,7 +453,9 @@ public class MainActivity extends AppCompatActivity {
     public Screen screen() { return screen; }
 
     @Override public void onBackPressed() {
-        if (screen == Screen.HOME) {
+        if (searchPanel != null) {
+            searchBack.handleOnBackPressed();
+        } else if (screen == Screen.HOME) {
             super.onBackPressed();
         } else if (screen == Screen.BATTLE) {
             battle.onBack();
