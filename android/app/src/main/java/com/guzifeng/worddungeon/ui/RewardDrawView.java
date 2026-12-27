@@ -100,7 +100,7 @@ public class RewardDrawView extends BattleSheet {
         for (int i = 0; i < cards.size(); i++) {
             Card card = cards.get(i);
             if (animate) {
-                postDelayed(card.flip, 140L + 145L * i);
+                postDelayed(card.flip, Math.min(24L, 7L * i));
             } else {
                 card.reveal();
             }
@@ -176,12 +176,12 @@ public class RewardDrawView extends BattleSheet {
 
         void flip() {
             if (done || !isAttachedToWindow()) return;
-            Sfx.play(getContext(), Sfx.FLIP);
-            frame.animate().rotationX(90).setDuration(125).setInterpolator(FLIP_OUT)
+            if (cards.get(0) == this) Sfx.play(getContext(), Sfx.FLIP);
+            frame.animate().rotationX(90).setDuration(48).setInterpolator(FLIP_OUT)
                     .withEndAction(() -> {
                         reveal();
                         frame.setRotationX(-90);
-                        frame.animate().rotationX(0).setDuration(190)
+                        frame.animate().rotationX(0).setDuration(80)
                                 .setInterpolator(Ui.EASE).start();
                     }).start();
         }

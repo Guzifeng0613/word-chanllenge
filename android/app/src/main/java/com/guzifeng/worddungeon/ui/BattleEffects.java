@@ -6,108 +6,120 @@ import android.graphics.Paint;
 import android.os.SystemClock;
 import android.view.View;
 
-/** 独立的短时战斗特效层。复用粒子，不为一次击杀创建几十个子视图或动画对象。 */
+/** 逐帧绘制的区域仅在按下位置和受击头像附近。所有粒子复用，最后一帧立即停绘。 */
 final class BattleEffects extends View {
-    static final int FLIGHT_MS = 190;
-    private static final int LIFE_MS = 410;
+    private static final int CONTACT_MS = 100;
+    private static final int STRIKE_MS = 155;
     private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Spark[] sparks = new Spark[42];
+    private final float[] dx = new float[18], dy = new float[18];
     private final float density;
-    private int next;
-    private float startX, startY, endX, endY;
-    private long flightStart, ringStart;
-    private int flightColor, ringColor;
-
-    private static final class Spark {
-        float x, y, dx, dy, radius;
-        int color;
-        long born;
-    }
+    private float touchX, touchY, centerX, centerY;
+    private long contactAt, chargeAt, strikeAt;
+    private int contactColor, accent, shards;
+    private boolean strong, defeated;
 
     BattleEffects(Context context) {
         super(context);
         density = getResources().getDisplayMetrics().density;
-        for (int i = 0; i < sparks.length; i++) sparks[i] = new Spark();
+        brush.setStrokeCap(Paint.Cap.ROUND);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
-    void fly(float x, float y, float ex, float ey, int color) {
-        startX = x;
-        startY = y;
-        endX = ex;
-        endY = ey;
-        flightColor = color;
-        flightStart = SystemClock.uptimeMillis();
+    void contact(float x, float y, int color) {
+        if (!Ui.motion(getContext())) return;
+        touchX = x;
+        touchY = y;
+        contactColor = color;
+        contactAt = SystemClock.uptimeMillis();
         invalidate();
     }
 
-    void ring(int color) {
+    void charge(float x, float y) {
         if (!Ui.motion(getContext())) return;
-        ringColor = color;
-        ringStart = SystemClock.uptimeMillis();
+        centerX = x;
+        centerY = y;
+        chargeAt = SystemClock.uptimeMillis();
         invalidate();
     }
 
-    void burst(float x, float y, int n, int color, float spread) {
+    void strike(float x, float y, boolean heavy, boolean lethal, int color) {
         if (!Ui.motion(getContext())) return;
-        long now = SystemClock.uptimeMillis();
-        for (int i = 0; i < n; i++) {
-            double angle = (i + Math.random() * .8) * 2 * Math.PI / n;
-            float distance = density * spread * (.55f + .45f * (float) Math.random());
-            Spark p = sparks[next];
-            next = (next + 1) % sparks.length;
-            p.x = x;
-            p.y = y;
-            p.dx = (float) Math.cos(angle) * distance;
-            p.dy = (float) Math.sin(angle) * distance - density * 10;
-            p.color = color;
-            p.radius = density * (1.8f + (float) Math.random());
-            p.born = now;
+        centerX = x;
+        centerY = y;
+        accent = color;
+        strong = heavy;
+        defeated = lethal;
+        shards = lethal ? 18 : heavy ? 14 : 9;
+        float radius = density * (lethal ? 48 : heavy ? 43 : 35);
+        for (int i = 0; i < shards; i++) {
+            double angle = (i + Math.random() * .5) * 2 * Math.PI / shards;
+            float distance = radius * (.68f + .32f * (float) Math.random());
+            dx[i] = (float) Math.cos(angle) * distance;
+            dy[i] = (float) Math.sin(angle) * distance * .82f;
         }
+        chargeAt = 0;
+        strikeAt = SystemClock.uptimeMillis();
         invalidate();
     }
 
     @Override protected void onDraw(Canvas c) {
         long now = SystemClock.uptimeMillis();
         boolean active = false;
-        if (flightStart > 0 && now - flightStart < FLIGHT_MS) {
+        brush.setStyle(Paint.Style.STROKE);
+        if (contactAt != 0 && now - contactAt < CONTACT_MS) {
             active = true;
-            float fraction = (now - flightStart) / (float) FLIGHT_MS;
-            brush.setColor(flightColor);
-            for (int i = 0; i < 5; i++) {
-                float p = Math.max(0, fraction - i * .035f);
-                float arc = density * 44 * p * (1f - p);
-                brush.setAlpha(255 - i * 46);
-                c.drawCircle(startX + p * (endX - startX) + arc,
-                        startY + p * (endY - startY), density * (4.7f - i * .7f), brush);
-            }
-        }
-        if (ringStart > 0 && now - ringStart < LIFE_MS) {
-            active = true;
-            float p = (now - ringStart) / (float) LIFE_MS;
-            brush.setColor(ringColor);
-            brush.setStyle(Paint.Style.STROKE);
+            float t = (now - contactAt) / (float) CONTACT_MS;
             brush.setStrokeWidth(density * 2);
-            brush.setAlpha((int) (115 * (1 - p)));
-            c.drawCircle(getWidth() * .5f, getHeight() * .42f, density * (35 + 90 * p), brush);
-            brush.setStyle(Paint.Style.FILL);
+            brush.setColor(contactColor);
+            brush.setAlpha(Math.round(196 * (1 - t)));
+            c.drawCircle(touchX, touchY, density * (8 + 15 * t), brush);
         }
-        for (Spark s : sparks) {
-            if (s.born == 0 || now - s.born >= LIFE_MS) continue;
+        if (chargeAt != 0 && now - chargeAt < CONTACT_MS) {
             active = true;
-            float p = (now - s.born) / (float) LIFE_MS;
-            float outward = p * (2f - p);
-            brush.setColor(s.color);
-            brush.setAlpha((int) (225 * (1f - p)));
-            c.drawCircle(s.x + s.dx * outward, s.y + s.dy * outward + density * 12 * p * p,
-                    s.radius * (1 - p * .6f), brush);
+            float t = (now - chargeAt) / (float) CONTACT_MS;
+            brush.setColor(Ui.BLUE);
+            brush.setAlpha(Math.round(174 * (1 - t)));
+            brush.setStrokeWidth(density * 2.4f);
+            c.drawCircle(centerX, centerY, density * (28 - 15 * t), brush);
+        }
+        if (strikeAt != 0 && now - strikeAt < STRIKE_MS) {
+            active = true;
+            float t = (now - strikeAt) / (float) STRIKE_MS;
+            float ease = t * (2f - t);
+            float r = density * (9 + (strong ? 29 : 22) * ease);
+            brush.setColor(accent);
+            brush.setAlpha(Math.round(205 * (1 - t)));
+            brush.setStrokeWidth(density * (strong ? 3.5f : 2f) * (1 - .65f * t));
+            c.drawCircle(centerX, centerY, r, brush);
+            if (strong) {
+                brush.setColor(0xFFFFB234);
+                brush.setAlpha(Math.round(195 * (1 - t)));
+                brush.setStrokeWidth(density * 1.6f);
+                c.drawCircle(centerX, centerY, r * .75f, brush);
+            }
+            // 第一帧已有打击闪光。尖锐短线向外散开，收尾时缩短并淡出。
+            float head = .38f + .62f * ease;
+            float tail = head - .28f * (1 - t);
+            for (int i = 0; i < shards; i++) {
+                brush.setColor(i % 3 == 0 ? Ui.WHITE : defeated && i % 2 == 0 ? 0xFFFFAD2D : accent);
+                brush.setAlpha(Math.round(255 * (1 - t * t)));
+                brush.setStrokeWidth(density * (i % 3 == 0 ? 3.1f : 1.9f));
+                c.drawLine(centerX + dx[i] * tail, centerY + dy[i] * tail,
+                        centerX + dx[i] * head, centerY + dy[i] * head, brush);
+            }
+            if (t < .45f) {
+                brush.setColor(Ui.WHITE);
+                brush.setAlpha(Math.round(240 * (1 - t / .45f)));
+                brush.setStrokeWidth(density * (strong ? 4 : 2));
+                float w = density * (strong ? 22 : 15);
+                c.drawLine(centerX - w, centerY + w * .65f, centerX + w, centerY - w * .65f, brush);
+            }
         }
         if (active) postInvalidateOnAnimation();
     }
 
     @Override protected void onDetachedFromWindow() {
-        ringStart = flightStart = 0;
-        for (Spark spark : sparks) spark.born = 0;
+        contactAt = chargeAt = strikeAt = 0;
         super.onDetachedFromWindow();
     }
 }

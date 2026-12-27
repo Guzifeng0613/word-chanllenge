@@ -4,14 +4,18 @@ import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextPaint;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -50,6 +54,13 @@ public class BattleView extends FrameLayout {
     private boolean paused, leaving, resolving, timed;
     private PauseCause pendingPause;
     private Runnable deferred;
+    // 自动推进、手动跳过和暂停恢复共用一个待执行动作。只在判答完成后注册。
+    private Runnable feedbackAction, tappedAction;
+    private final Runnable autoAdvance = this::advanceFeedback;
+    private long feedbackDeadline, feedbackRemaining, lastSkipAt;
+    private float touchX, touchY, skipX, skipY;
+    private boolean consumeTap;
+    private final int touchSlop;
     private double remainSec;
 
     // 战斗状态
@@ -127,7 +138,11 @@ public class BattleView extends FrameLayout {
     private LinearLayout topRight;
     private HpBar enemyHp, playerHp;
     private TextView posTag, revTag, promptTxt, qBody, faTxt;
-    private boolean meanHold;
+    private LinearLayout enemySummary, enemyDetails;
+    private TextView detailsLabel;
+    private View detailsChevron;
+    private View submittedOption;
+    private boolean impactStarted;
     private FrameLayout answerArea;
     private LinearLayout qbox, enemyCard, playerHudBox;
     private LinearLayout enemySection, comboSection, playerSection;
@@ -140,17 +155,16 @@ public class BattleView extends FrameLayout {
     private TextView confirmBtn;
     private TextView goalTxt, goalState;
     private TextView soulNum, hpLab;
-    // V13.25：已生效技能卡常驻状态行（HUD 徽章）
+    // 生效的技能卡在展开的战斗详情中查看。
     private LinearLayout activeCardsRow;
     private android.widget.HorizontalScrollView activeCardsScroll;
     // V13.29：按 id 聚合（同名即同 id），id→(name,count,rarityColor)
     private final java.util.LinkedHashMap<String, String> activeCardNames = new java.util.LinkedHashMap<>();
     private final java.util.HashMap<String, Integer> activeCardCounts = new java.util.HashMap<>();
     private final java.util.HashMap<String, Integer> activeCardColors = new java.util.HashMap<>();
-    // V11.8 投射打击：记录本次点击来源坐标（选项/判断/拼写框），发射攻击弹飞向敌人
-    private float tapX = -1, tapY = -1;
     private final int[] pointInWindow = new int[2], originInWindow = new int[2];
     private final List<BattleMessage> messages = new ArrayList<>();
+    private final Rect anchorRect = new Rect();
     private BattleMessage feed, feedback, flowBanner, comboHint, summonBanner, damagePop;
     private FrameLayout pauseOverlay;
     private boolean compact;
@@ -173,6 +187,7 @@ public class BattleView extends FrameLayout {
     public BattleView(Context c) {
         super(c);
         act = (MainActivity) c;
+        touchSlop = ViewConfiguration.get(c).getScaledTouchSlop();
         compact = getResources().getConfiguration().screenHeightDp < 630;
 
         content = column();
@@ -197,20 +212,22 @@ public class BattleView extends FrameLayout {
         enemySection = column();
         buildEnemy(enemySection);
         page.addView(enemySection);
-        page.addView(new View(c), new LinearLayout.LayoutParams(-1, 0, .8f));
-        comboSection = column();
-        buildCombo(comboSection);
-        page.addView(comboSection);
+        page.addView(spacer(compact ? 10 : 14));
+        page.addView(new View(c), new LinearLayout.LayoutParams(-1, 0, .95f));
         buildQuestion(page);
         page.addView(spacer(compact ? 8 : 12));
         answerArea = new FrameLayout(c);
         page.addView(answerArea, new LinearLayout.LayoutParams(-1, -2));
+        comboSection = column();
+        buildCombo(comboSection);
+        page.addView(comboSection);
         page.addView(new View(c), new LinearLayout.LayoutParams(-1, 0, 1f));
         buildPlayer();
         effects = new BattleEffects(c);
         addView(effects, new LayoutParams(-1, -1));
 
         feedback = message(Positions.ANCHOR_FEEDBACK);
+        feedback.setOnClickListener(v -> skipFeedback());
         feed = message(Positions.ANCHOR_TOAST);
         flowBanner = message(Positions.ANCHOR_FLOW);
         comboHint = message(Positions.ANCHOR_COMBO_HINT);
@@ -228,7 +245,7 @@ public class BattleView extends FrameLayout {
         glyph.setBackground(Ui.glass(20));
         pause.addView(glyph, new LayoutParams(dp(38), dp(38), Gravity.CENTER));
         Ui.pressable(pause);
-        pause.setOnClickListener(v -> onBack());
+        pause.setOnClickListener(v -> pause(PauseCause.USER));
         top.addView(pause, new LinearLayout.LayoutParams(dp(46), dp(46)));
         top.addView(spacer(8));
         topTxt = Ui.text(c, "", compact ? 14 : 16, Ui.TXT, true);
@@ -244,72 +261,106 @@ public class BattleView extends FrameLayout {
     private void buildEnemy(LinearLayout page) {
         Context c = getContext();
         enemyCard = column();
-        enemyCard.setPadding(dp(14), dpc(12), dp(14), dpc(9));
-        enemyCard.setBackground(Ui.glass(23));
+        enemyCard.setBackground(Ui.glass(20));
         page.addView(enemyCard);
-        LinearLayout identity = row();
+
+        enemySummary = row();
+        enemySummary.setPadding(dp(11), dpc(9), dp(12), dpc(9));
         portrait = new MonsterPortrait(c, "wordfiend");
-        int size = compact ? 54 : 66;
-        identity.addView(portrait, new LinearLayout.LayoutParams(dp(size), dp(size)));
-        identity.addView(spacer(10));
-        LinearLayout details = column();
-        LinearLayout nameRow = row();
-        enemyName = Ui.text(c, "", compact ? 16 : 18, Ui.TXT, true);
-        nameRow.addView(enemyName, weight());
-        enemyTag = Ui.text(c, "", 12, Ui.CYAN, true);
-        enemyTag.setPadding(dp(8), dp(3), dp(8), dp(3));
-        nameRow.addView(enemyTag);
-        details.addView(nameRow);
-        warnTxt = Ui.text(c, "", 12, Ui.MUT, false);
-        warnTxt.setPadding(0, dpc(3), 0, dpc(4));
-        details.addView(warnTxt);
-        LinearLayout bar = row();
+        int size = dp(compact ? 40 : 46);
+        enemySummary.addView(portrait, new LinearLayout.LayoutParams(size, size));
+        enemySummary.addView(spacer(10));
+        LinearLayout health = column();
+        LinearLayout line = row();
+        enemyName = Ui.text(c, "", compact ? 14 : 15, Ui.TXT, true);
+        line.addView(enemyName, weight());
+        hpNumTxt = Ui.text(c, "", 12, Ui.MUT, true);
+        line.addView(hpNumTxt);
+        health.addView(line);
+        health.addView(spacer(6));
         enemyHp = new HpBar(c, Ui.RED, Ui.BG_PILL);
-        bar.addView(enemyHp, new LinearLayout.LayoutParams(0, dp(6), 1));
-        bar.addView(spacer(9));
-        hpNumTxt = Ui.text(c, "", 12, Ui.TXT, true);
-        bar.addView(hpNumTxt);
-        details.addView(bar);
-        identity.addView(details, weight());
-        enemyCard.addView(identity);
+        health.addView(enemyHp, new LinearLayout.LayoutParams(-1, dp(6)));
+        enemySummary.addView(health, weight());
+        enemySummary.addView(spacer(14));
+        detailsLabel = Ui.text(c, "", 13, Ui.BLUE, true);
+        enemySummary.addView(detailsLabel);
+        enemySummary.addView(spacer(3));
+        detailsChevron = Ui.icon(c, "chevron", 16, Ui.BLUE);
+        enemySummary.addView(detailsChevron, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        Ui.pressable(enemySummary);
+        enemySummary.setOnClickListener(v -> {
+            if (!paused && !leaving && !resolving && feedbackAction == null) {
+                setDetailsExpanded(enemyDetails.getVisibility() != VISIBLE, true);
+            }
+        });
+        enemyCard.addView(enemySummary);
+
+        enemyDetails = column();
+        enemyDetails.setPadding(dp(14), 0, dp(14), dpc(12));
         View divider = new View(c);
         divider.setBackgroundColor(Ui.LINE);
-        LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, 1);
-        line.topMargin = dpc(10);
-        line.bottomMargin = dpc(7);
-        enemyCard.addView(divider, line);
+        enemyDetails.addView(divider, new LinearLayout.LayoutParams(-1, 1));
+        LinearLayout rule = row();
+        rule.setPadding(0, dpc(10), 0, dpc(10));
+        enemyTag = Ui.text(c, "", 12, Ui.CYAN, true);
+        enemyTag.setPadding(dp(8), dp(3), dp(8), dp(3));
+        rule.addView(enemyTag);
+        rule.addView(spacer(8));
+        warnTxt = Ui.text(c, "", 13, Ui.MUT, false);
+        rule.addView(warnTxt, weight());
+        enemyDetails.addView(rule);
 
         LinearLayout actions = row();
-        LinearLayout goalBox = row();
-        goalBox.addView(Ui.icon(c, "target", 18, Ui.BLUE), new LinearLayout.LayoutParams(dp(18), dp(18)));
-        goalBox.addView(spacer(8));
+        actions.addView(Ui.icon(c, "target", 18, Ui.BLUE));
+        actions.addView(spacer(8));
         LinearLayout goal = column();
         goalTxt = Ui.text(c, "", 13, Ui.TXT, true);
         goalState = Ui.text(c, "", 12, Ui.MUT, false);
         goal.addView(goalTxt);
         goal.addView(goalState);
-        goalBox.addView(goal, weight());
-        actions.addView(goalBox, weight());
+        actions.addView(goal, weight());
         actions.addView(spacer(6));
         sacrificeBtn = Ui.text(c, "", 12, Ui.MUT, true);
         sacrificeBtn.setGravity(Gravity.CENTER);
-        sacrificeBtn.setMinHeight(dp(44));
-        sacrificeBtn.setPadding(dp(9), dp(4), dp(9), dp(4));
+        sacrificeBtn.setMinHeight(dp(46));
+        sacrificeBtn.setPadding(dp(11), dp(4), dp(11), dp(4));
         Ui.pressable(sacrificeBtn);
         sacrificeBtn.setOnClickListener(v -> doSacrifice());
         actions.addView(sacrificeBtn);
-        enemyCard.addView(actions);
+        enemyDetails.addView(actions);
+
+        activeCardsRow = row();
+        activeCardsRow.setPadding(0, dpc(10), 0, 0);
+        activeCardsScroll = new android.widget.HorizontalScrollView(c);
+        activeCardsScroll.setHorizontalScrollBarEnabled(false);
+        activeCardsScroll.addView(activeCardsRow);
+        activeCardsScroll.setVisibility(GONE);
+        enemyDetails.addView(activeCardsScroll);
+        enemyCard.addView(enemyDetails);
+        setDetailsExpanded(false, false);
+    }
+
+    private void setDetailsExpanded(boolean expanded, boolean animate) {
+        enemyDetails.setVisibility(expanded ? VISIBLE : GONE);
+        detailsLabel.setText(expanded ? "收起" : "详情");
+        enemySummary.setContentDescription(expanded ? "收起战斗详情" : "展开战斗详情");
+        detailsChevron.animate().cancel();
+        float rotation = expanded ? -90f : 90f;
+        if (animate && Ui.motion(getContext())) {
+            detailsChevron.animate().rotation(rotation).setDuration(120).setInterpolator(Ui.EASE).start();
+            if (expanded) reveal(enemyDetails);
+        } else detailsChevron.setRotation(rotation);
     }
 
     private void buildCombo(LinearLayout page) {
         Context c = getContext();
         LinearLayout comboRow = row();
-        comboRow.setPadding(dp(6), dpc(11), dp(6), dpc(11));
+        comboRow.setPadding(dp(6), dpc(13), dp(6), dpc(5));
         comboRow.setGravity(Gravity.CENTER);
         comboRow.addView(Ui.icon(c, "bolt", 18, Ui.BLUE), new LinearLayout.LayoutParams(dp(18), dp(18)));
         comboRow.addView(spacer(4));
         comboRow.addView(Ui.text(c, "连击", 13, Ui.MUT, true));
-        comboNum = Ui.text(c, "0", 20, Ui.TXT, true);
+        comboNum = Ui.text(c, "0", 16, Ui.TXT, true);
         comboNum.setPadding(dp(6), 0, dp(10), 0);
         comboRow.addView(comboNum);
         for (int i = 0; i < comboDots.length; i++) {
@@ -326,19 +377,12 @@ public class BattleView extends FrameLayout {
         comboSub.setPadding(dp(6), 0, 0, 0);
         comboRow.addView(comboSub, weight());
         page.addView(comboRow);
-        activeCardsRow = row();
-        activeCardsRow.setPadding(dp(2), 0, dp(2), dp(8));
-        activeCardsScroll = new android.widget.HorizontalScrollView(c);
-        activeCardsScroll.setHorizontalScrollBarEnabled(false);
-        activeCardsScroll.addView(activeCardsRow);
-        activeCardsScroll.setVisibility(GONE);
-        page.addView(activeCardsScroll);
     }
 
     private void buildQuestion(LinearLayout page) {
         Context c = getContext();
         qbox = column();
-        qbox.setPadding(dp(16), dpc(14), dp(16), dpc(16));
+        qbox.setPadding(dp(18), dpc(16), dp(18), dpc(18));
         qbox.setBackground(questionGlass);
         LinearLayout head = row();
         posTag = Ui.text(c, "", 12, Ui.BLUE, true);
@@ -352,25 +396,25 @@ public class BattleView extends FrameLayout {
         timer.setFontFeatureSettings("tnum");
         head.addView(timer);
         qbox.addView(head);
-        qBody = Ui.text(c, "", 32, Ui.TXT, true);
+        qBody = Ui.text(c, "", 42, Ui.TXT, true);
         qBody.setGravity(Gravity.CENTER);
         qBody.setLineSpacing(dp(2), 1f);
-        qBody.setPadding(0, dpc(8), 0, dpc(3));
+        qBody.setPadding(0, dpc(14), 0, dpc(6));
         qbox.addView(qBody);
         faTxt = Ui.text(c, "", 13, Ui.MUT, false);
         faTxt.setGravity(Gravity.CENTER);
         qbox.addView(faTxt);
-        judgeMeaning = Ui.text(c, "", 20, Ui.CYAN, true);
+        judgeMeaning = Ui.text(c, "", compact ? 21 : 24, Ui.CYAN, true);
         judgeMeaning.setGravity(Gravity.CENTER);
         judgeMeaning.setPadding(0, dpc(3), 0, dpc(6));
         qbox.addView(judgeMeaning);
         promptTxt = Ui.text(c, "", 13, Ui.MUT, false);
         promptTxt.setGravity(Gravity.CENTER);
-        promptTxt.setPadding(0, dpc(4), 0, 0);
+        promptTxt.setPadding(0, dpc(7), 0, 0);
         qbox.addView(promptTxt);
-        clock = new BattleClock(c, main, timer, () -> submit(""));
+        clock = new BattleClock(c, main, timer, () -> submit("", null));
         LinearLayout.LayoutParams clockLp = new LinearLayout.LayoutParams(-1, dp(5));
-        clockLp.topMargin = dpc(14);
+        clockLp.topMargin = dpc(17);
         qbox.addView(clock, clockLp);
         page.addView(qbox);
     }
@@ -422,7 +466,24 @@ public class BattleView extends FrameLayout {
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
-        for (BattleMessage message : messages) message.place(r - l, b - t, messages);
+        int questionTop = 0, questionBottom = 0, hitY = 0;
+        if (feedback.getVisibility() == VISIBLE) {
+            qBody.getDrawingRect(anchorRect);
+            offsetDescendantRectToMyCoords(qBody, anchorRect);
+            questionTop = anchorRect.top + qBody.getPaddingTop();
+            qbox.getDrawingRect(anchorRect);
+            offsetDescendantRectToMyCoords(qbox, anchorRect);
+            questionBottom = anchorRect.bottom;
+        }
+        if ((feedback.getVisibility() == VISIBLE || damagePop.getVisibility() == VISIBLE)
+                && enemySummary.isShown()) {
+            enemySummary.getDrawingRect(anchorRect);
+            offsetDescendantRectToMyCoords(enemySummary, anchorRect);
+            hitY = anchorRect.centerY();
+        }
+        for (BattleMessage message : messages) {
+            message.place(r - l, b - t, messages, questionTop, questionBottom, hitY);
+        }
     }
 
     private LinearLayout row() {
@@ -479,8 +540,69 @@ public class BattleView extends FrameLayout {
         else step.run();
     }
 
-    private void after(long delay, Runnable step) {
-        main.postDelayed(() -> whenPlaying(step), delay);
+    /** 结算和过层也经过此处。动画只显示结果，永远不负责推进游戏。 */
+    private void afterFeedback(Runnable step) {
+        if (feedback.getVisibility() != VISIBLE) {
+            step.run();
+            return;
+        }
+        feedbackAction = step;
+        feedbackRemaining = feedbackHoldMs();
+        resumeFeedback();
+    }
+
+    private void resumeFeedback() {
+        feedback.setVisibility(VISIBLE);
+        feedbackDeadline = SystemClock.uptimeMillis() + feedbackRemaining;
+        main.postAtTime(autoAdvance, feedbackDeadline);
+    }
+
+    private void advanceFeedback() {
+        if (feedbackAction == null || paused) return;
+        Runnable next = feedbackAction;
+        feedbackAction = null;
+        main.removeCallbacks(autoAdvance);
+        feedback.hideNow();
+        damagePop.hideNow();
+        comboHint.hideNow();
+        flowBanner.hideNow();
+        next.run();
+    }
+
+    private void skipFeedback() {
+        if (feedbackAction == null || paused) return;
+        lastSkipAt = SystemClock.uptimeMillis();
+        skipX = touchX;
+        skipY = touchY;
+        advanceFeedback();
+    }
+
+    /** 只接管判定之后开始的点按，保留顶部暂停键。手势途中自动换题时，抬手不会落在新题上。 */
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            touchX = event.getX();
+            touchY = event.getY();
+            tappedAction = null;
+            consumeTap = false;
+            if (!paused && overlayView == null && touchY >= scroll.getTop()) {
+                tappedAction = feedbackAction;
+                // 跳过后同一位置的连续点按不能顺手答掉下一题。新局首题没有禁用时段。
+                boolean repeat = lastSkipAt > 0 && event.getDownTime() - lastSkipAt < 150
+                        && Math.abs(touchX - skipX) < dp(24) && Math.abs(touchY - skipY) < dp(24);
+                consumeTap = tappedAction != null || resolving || repeat;
+            }
+        }
+        if (!consumeTap) return super.dispatchTouchEvent(event);
+        if (action == MotionEvent.ACTION_POINTER_DOWN || Math.abs(touchX - event.getX()) > touchSlop
+                || Math.abs(touchY - event.getY()) > touchSlop) tappedAction = null;
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            consumeTap = false;
+            if (action == MotionEvent.ACTION_UP && tappedAction != null && tappedAction == feedbackAction
+                    && !paused && overlayView == null) feedback.performClick();
+            tappedAction = null;
+        }
+        return true;
     }
 
     private void settled() {
@@ -530,7 +652,7 @@ public class BattleView extends FrameLayout {
         }
     }
 
-    private void showAnswerResult(boolean ok, String text, int holdMs) {
+    private void showAnswerResult(boolean ok, String text) {
         int color = ok ? Ui.GREEN : Ui.RED;
         String title = ok ? "答对" : "答错";
         if (ok && clock.getVisibility() == VISIBLE) {
@@ -541,7 +663,7 @@ public class BattleView extends FrameLayout {
             if (fast) title += "  ·  PERFECT";
             else if (good) title += "  ·  GOOD";
         }
-        feedback.show(title, text, color, holdMs);
+        feedback.show(title, text, color, 0);
         qbox.setBackground(ok ? questionRight : questionWrong);
     }
 
@@ -553,6 +675,12 @@ public class BattleView extends FrameLayout {
         runId++;
         leaving = paused = resolving = answering = false;
         pendingPause = null;
+        feedbackAction = tappedAction = null;
+        submittedOption = null;
+        impactStarted = false;
+        lastSkipAt = 0;
+        consumeTap = false;
+        setDetailsExpanded(false, false);
         timed = getContext().getSharedPreferences("wd_ui", Context.MODE_PRIVATE)
                 .getBoolean("time_limit_on", true);
         deferred = null;
@@ -639,7 +767,7 @@ public class BattleView extends FrameLayout {
         } else {
             playerHudBox.setVisibility(VISIBLE);
             Sfx.play(getContext(), Sfx.FLIP);
-            spawnEnemy(0);
+            spawnEnemy();
         }
     }
 
@@ -687,16 +815,17 @@ public class BattleView extends FrameLayout {
         }
     }
 
-    private void spawnEnemy(int introMs) {
+    private void spawnEnemy() {
         boolean campaign = "campaign".equals(mode);
         JSONObject body = params("mode", mode, "layer", layer, campaign ? "enc" : "kind",
                 campaign ? enc : "normal");
         request("/enemy/spawn", body, e -> {
             if (e == null) {
-                showRetry("未能载入敌人", () -> spawnEnemy(introMs));
+                showRetry("未能载入敌人", this::spawnEnemy);
                 return;
             }
             enemy = e;
+            setDetailsExpanded(false, false);
             if (campaign) {
                 layerEncTotal = Math.max(1, e.optInt("layer_enc_total", 1));
                 layerFinal = e.optBoolean("is_layer_final", false);
@@ -718,7 +847,7 @@ public class BattleView extends FrameLayout {
                 portrait.setTranslationY(dp(5));
                 portrait.setAlpha(.45f);
                 portrait.animate().alpha(1).translationY(0).scaleX(1).scaleY(1)
-                        .setInterpolator(Ui.EASE).setDuration(230).start();
+                        .setInterpolator(Ui.EASE).setDuration(135).start();
             }
             enemyCard.setVisibility(VISIBLE);
             enemyHp.setColor(Ui.RED);
@@ -726,6 +855,7 @@ public class BattleView extends FrameLayout {
             enemyHp.setCritical(false);
             int full = e.optInt("maxHp", 100);
             hpNumTxt.setText(full + " / " + full);
+            hpNumTxt.setTextColor(Ui.MUT);
             int atk = e.optInt("atk", 10);
             boolean boss = e.optBoolean("boss");
             boolean elite = e.optBoolean("elite");
@@ -739,8 +869,7 @@ public class BattleView extends FrameLayout {
             if (campaign) {
                 topTxt.setText("第 " + layer + " 层 · " + layerName + "  " + (enc + 1) + "/" + layerEncTotal);
                 if (layer >= GameConfig.LAYER_COUNT && boss) {
-                    Ui.vibrate(getContext(), new long[]{0, 60, 40, 80, 40, 120});
-                    effects.ring(Ui.RED);
+                    Ui.vibrate(getContext(), 36);
                 }
             } else {
                 topTxt.setText("无尽 · 第 " + layer + " 层");
@@ -751,8 +880,7 @@ public class BattleView extends FrameLayout {
             sacrificeUsed = false;
             setupSacrifice();
             updateHud();
-            if (introMs > 0) after(introMs, this::nextQuiz);
-            else nextQuiz();
+            nextQuiz();
         });
     }
 
@@ -780,7 +908,6 @@ public class BattleView extends FrameLayout {
             showFeed("还差 " + (CardCatalog.PRICE_SACRIFICE - act.souls) + " 词魂才能献祭", Ui.MUT);
             return;
         }
-        recordTap(sacrificeBtn);
         resolving = true;
         answering = false;
         clock.stop();
@@ -871,9 +998,9 @@ public class BattleView extends FrameLayout {
 
     private void nextQuiz() {
         answering = false;
-        meanHold = false;
         quiz = null;
-        tapX = tapY = -1;
+        submittedOption = null;
+        impactStarted = false;
         hideKeyboard();
         try {
             JSONObject body = new JSONObject();
@@ -920,6 +1047,9 @@ public class BattleView extends FrameLayout {
 
     private void showRetry(String message, Runnable action) {
         clock.stop();
+        feedbackAction = null;
+        main.removeCallbacks(autoAdvance);
+        feedback.hideNow();
         answering = false;
         qbox.setVisibility(GONE);
         answerArea.removeAllViews();
@@ -1012,7 +1142,8 @@ public class BattleView extends FrameLayout {
         answerArea.addView(col, new LayoutParams(-1, -2));
 
         boolean quick = "quick".equals(mode);
-        qBody.setTextSize(word.length() > 14 ? 22 : word.length() > 10 ? 26 : quick ? 38 : 32);
+        qBody.setTextSize(word.length() > 14 ? 24 : word.length() > 10 ? 30
+                : word.length() > 8 ? 36 : compact ? 37 : quick ? 46 : 42);
         qBody.setText(word);
         switch (qtype) {
             case "judge": {
@@ -1031,7 +1162,7 @@ public class BattleView extends FrameLayout {
                 break;
             case "cn2en":
                 qBody.setText(mean);
-                qBody.setTextSize(mean.length() > 12 ? 21 : 26);
+                qBody.setTextSize(mean.length() > 12 ? 23 : compact ? 27 : 31);
                 addOptions(col, quiz.optJSONArray("options"));
                 break;
             case "form": {
@@ -1042,17 +1173,17 @@ public class BattleView extends FrameLayout {
             }
             case "en2en":
                 qBody.setText(quiz.optString("d2", ""));
-                qBody.setTextSize(18);
+                qBody.setTextSize(20);
                 addOptions(col, quiz.optJSONArray("options"));
                 break;
             case "sense":
                 qBody.setText(quiz.optString("senseMean", ""));
-                qBody.setTextSize(22);
+                qBody.setTextSize(25);
                 addOptions(col, quiz.optJSONArray("options"));
                 break;
             case "spell": {
                 qBody.setText(mean);
-                qBody.setTextSize(mean.length() > 12 ? 20 : 24);
+                qBody.setTextSize(mean.length() > 12 ? 21 : compact ? 24 : 27);
                 buildTiles(col, word.length());
                 col.addView(spacer(12));
                 LinearLayout spellRow = row();
@@ -1086,8 +1217,9 @@ public class BattleView extends FrameLayout {
                 spellInput.setMinHeight(dp(50));
                 spellInput.setPadding(dp(14), dp(9), dp(14), dp(9));
                 spellInput.setTextSize(17);
-                spellInput.setOnFocusChangeListener((field, focused) ->
-                        field.setBackground(Ui.card(15, Ui.WHITE, 1, focused ? Ui.BLUE : Ui.LINE)));
+                spellInput.setOnFocusChangeListener((field, focused) -> {
+                    if (answering) field.setBackground(Ui.card(15, Ui.WHITE, 1, focused ? Ui.BLUE : Ui.LINE));
+                });
                 spellInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
                 // V11.5 字母格实时同步（只读不回写，绝不干扰输入顺序/删除键）
                 // V14.0.1 后置强制小写：部分输入法可绕过 InputFilter 直接提交大写，这里兜底
@@ -1162,9 +1294,9 @@ public class BattleView extends FrameLayout {
             v.setTranslationY(0);
             return;
         }
-        v.setAlpha(.55f);
-        v.setTranslationY(dp(6));
-        v.animate().alpha(1f).translationY(0f).setDuration(175)
+        v.setAlpha(.84f);
+        v.setTranslationY(dp(4));
+        v.animate().alpha(1f).translationY(0f).setDuration(110)
                 .setInterpolator(Ui.EASE).start();
     }
 
@@ -1172,12 +1304,12 @@ public class BattleView extends FrameLayout {
         String value = yes ? "yes" : "no";
         LinearLayout button = row();
         button.setGravity(Gravity.CENTER);
-        button.setMinimumHeight(dp(compact ? 56 : 68));
+        button.setMinimumHeight(dp(compact ? 62 : 78));
         button.setBackground(Ui.glass(19));
         button.addView(Ui.icon(getContext(), yes ? "check" : "close", 22, yes ? Ui.GREEN : Ui.RED),
                 new LinearLayout.LayoutParams(dp(22), dp(22)));
         button.addView(spacer(8));
-        button.addView(Ui.text(getContext(), yes ? "对" : "错", 17, Ui.TXT, true));
+        button.addView(Ui.text(getContext(), yes ? "对" : "错", 20, Ui.TXT, true));
         bindOption(button, value);
         return button;
     }
@@ -1188,8 +1320,7 @@ public class BattleView extends FrameLayout {
         Ui.pressable(button);
         button.setOnClickListener(v -> {
             if (!answering || paused || !v.isAttachedToWindow()) return;
-            recordTap(v);
-            submit(answer);
+            submit(answer, v);
         });
     }
 
@@ -1201,7 +1332,7 @@ public class BattleView extends FrameLayout {
         if (width <= 0) width = Math.min(dp(620), getResources().getDisplayMetrics().widthPixels) - dp(32);
         boolean stacked = "quick".equals(mode) && width < dp(480);
         float available = (width - dp(10)) * .5f - dp(58);
-        optionMeasure.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 15,
+        optionMeasure.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 17,
                 getResources().getDisplayMetrics()));
         for (int i = 0; i < options.length() && !stacked; i++) {
             String value = options.optString(i);
@@ -1219,7 +1350,7 @@ public class BattleView extends FrameLayout {
             for (int j = i; j < Math.min(i + columns, options.length()); j++) {
                 String option = options.optString(j);
                 LinearLayout button = row();
-                button.setMinimumHeight(dp(stacked ? (compact ? 48 : 56) : (compact ? 52 : 62)));
+                button.setMinimumHeight(dp(stacked ? (compact ? 50 : 64) : (compact ? 58 : 72)));
                 button.setPadding(dp(11), dp(9), dp(10), dp(9));
                 button.setBackground(Ui.glass(17));
                 TextView number = Ui.text(c, Integer.toString(j + 1), 13, Ui.BLUE, true);
@@ -1227,7 +1358,7 @@ public class BattleView extends FrameLayout {
                 number.setBackground(Ui.card(9, Ui.CARD2, 0, 0));
                 button.addView(number, new LinearLayout.LayoutParams(dp(26), dp(26)));
                 button.addView(spacer(9));
-                TextView label = Ui.text(c, option, stacked ? 16 : 15, Ui.TXT, false);
+                TextView label = Ui.text(c, option, stacked ? 18 : 17, Ui.TXT, false);
                 label.setLineSpacing(dp(2), 1f);
                 button.addView(label, weight());
                 button.setContentDescription("选项 " + (j + 1) + "，" + option);
@@ -1309,13 +1440,12 @@ public class BattleView extends FrameLayout {
             boolean isCorrect = vv.equalsIgnoreCase(c);
             boolean isPicked = vv.equalsIgnoreCase(p);
             if (isCorrect) {
-                v.setBackground(Ui.card(17, 0xFFE3F9EF, 1, Ui.GREEN));
+                v.setBackground(Ui.card(17, 0xFFD7F9E7, 2, Ui.GREEN));
                 setOptionTextColor(v, Ui.GREEN);
-                pulse(v);
             } else if (isPicked) {
-                v.setBackground(Ui.card(17, 0xFFFFECEC, 1, Ui.RED));
+                v.setBackground(Ui.card(17, 0xFFFFE1E4, 2, Ui.RED));
                 setOptionTextColor(v, Ui.RED);
-                shake(v, 320);
+                shake(v, 135);
             } else {
                 v.setAlpha(.68f);
             }
@@ -1340,9 +1470,8 @@ public class BattleView extends FrameLayout {
     /** 纠错揭示在最短反馈时长内完成，长单词末尾不会拖到下一题。 */
     private void spellTilesReveal(String word, boolean correct) {
         boolean animate = Ui.motion(getContext());
-        int hold = feedbackHoldMs();
-        long delay = correct ? 0 : Math.min(550, hold / 3);
-        long interval = animate ? Math.min(42, (hold / 3) / Math.max(1, tileViews.size())) : 0;
+        long delay = correct || !animate ? 0 : 65;
+        long interval = animate ? 72 / Math.max(1, tileViews.size()) : 0;
         for (int i = 0; i < tileViews.size(); i++) {
             final TextView tile = tileViews.get(i);
             if (!correct) {
@@ -1355,7 +1484,6 @@ public class BattleView extends FrameLayout {
                 tile.setText(String.valueOf(ch));
                 tile.setTextColor(Ui.GREEN);
                 tile.setBackground(Ui.card(10, 0xFFE3F9EF, 1, 0xFF9FDAC2));
-                if (animate) pulse(tile);
             }, delay + interval * i);
         }
         final EditText input = spellInput;
@@ -1363,7 +1491,7 @@ public class BattleView extends FrameLayout {
         input.setKeyListener(null);
         input.setTextColor(correct ? Ui.GREEN : Ui.RED);
         if (!correct) {
-            shake(tileRow, 220);
+            shake(tileRow, 125);
             main.postDelayed(() -> {
                 if (spellInput != input) return;
                 input.setText(word);
@@ -1375,23 +1503,45 @@ public class BattleView extends FrameLayout {
 
     private void submitSpell() {
         if (spellInput == null || !answering || paused) return;
-        recordTap(spellInput);
         String t = spellInput.getText().toString().trim();
-        submit(t.toLowerCase(Locale.ROOT));
+        submit(t.toLowerCase(Locale.ROOT), spellInput);
     }
 
-    /** 记录本次作答点击位置（投射打击起点）。坐标换算为相对本 View 根容器的位置。 */
-    private void recordTap(View v) {
-        int[] center = location(v);
-        tapX = center[0];
-        tapY = center[1];
+    /** 按出题时已有的答案立即上色。这里不改血量、连击、进度，也不提前播放结算音效。 */
+    private void previewAnswer(String answer, View selected) {
+        String truth = quiz.optString("correct", "");
+        boolean correct;
+        if ("judge".equals(quiz.optString("qtype"))) {
+            // 与判题端一致，判断题以当前词书释义和实际展示值为准。
+            boolean matches = quiz.optString("mean").equals(quiz.optString("judgeShown", null));
+            correct = (matches ? "yes" : "no").equals(answer);
+        } else {
+            correct = !truth.isEmpty() && truth.trim().toLowerCase(Locale.ROOT)
+                    .equals(answer.trim().toLowerCase(Locale.ROOT));
+        }
+        submittedOption = selected;
+        if (selected != null) {
+            int color = correct ? Ui.GREEN : Ui.RED;
+            int fill = correct ? 0xFFD7F9E7 : 0xFFFFE1E4;
+            selected.setBackground(Ui.card(selected == spellInput ? 15 : 17, fill, 2, color));
+            int[] center = location(selected);
+            effects.contact(center[0] - selected.getWidth() / 2f + dp(24), center[1], color);
+        } else {
+            qbox.setBackground(questionWrong);
+        }
+        if (correct && portrait.isShown()) {
+            int[] point = location(portrait);
+            effects.charge(point[0], point[1]);
+        }
+        impactStarted = true;
     }
 
-    private void submit(String answer) {
+    private void submit(String answer, View selected) {
         if (!answering || quiz == null || paused || leaving) return;
         answering = false;
         resolving = true;
         remainSec = clock.stop();
+        previewAnswer(answer, selected);
         try {
             // R2-A：暴击由卡驱动（默认 critChance=0），roll < critChance 则暴击；致命一击改 ×3
             // P0-1：连击≥12 心流沸腾额外 +5% 暴击率（与卡叠加，无卡也可暴击）
@@ -1411,7 +1561,7 @@ public class BattleView extends FrameLayout {
             body.put("crit_mult", critMultSend);
             body.put("card_mult", bonusDamageMult);   // V11.3 战利品伤害增益
             body.put("shown", quiz.isNull("judgeShown") ? JSONObject.NULL : quiz.optString("judgeShown"));
-            body.put("form_key", quiz.optString("form_key", ""));   // V13.4：服务端按 word+形名权威判答
+            body.put("form_key", quiz.optString("formKey", quiz.optString("form_key", "")));
             body.put("book", act.book);   // V13.13：活动词书（CS 书用 cm 判答）
             body.put("mode", mode);
             if ("quick".equals(mode)) body.put("quick_level", act.quickLevel);
@@ -1452,6 +1602,13 @@ public class BattleView extends FrameLayout {
     }
 
     private void answerFailed() {
+        if (impactStarted) qbox.setBackground(questionGlass);
+        impactStarted = false;
+        if (submittedOption != null) {
+            submittedOption.setBackground(submittedOption == spellInput
+                    ? Ui.card(15, Ui.WHITE, 1, Ui.BLUE) : Ui.glass(17));
+            submittedOption = null;
+        }
         showFeed("未能保存答案，请重试", Ui.RED);
         answering = true;
         if (remainSec > 0) clock.resume();
@@ -1463,6 +1620,9 @@ public class BattleView extends FrameLayout {
             JSONObject rs = res.optJSONObject("run_state");
             if (rs != null) runState = RunState.fromJson(rs);
             boolean ok = res.optBoolean("correct", false);
+            if (spellInput != null) {
+                spellInput.setBackground(Ui.card(15, ok ? 0xFFD7F9E7 : 0xFFFFE1E4, 2, ok ? Ui.GREEN : Ui.RED));
+            }
             int damage = res.optInt("damage", 0);
             int wrongCnt = res.optInt("wrong_count", 0);
             // V13.1：本题是否为「错词消化闭环」按比例穿插的错词；答对则给绿色「已攻克」反馈（与紫色复仇区分）
@@ -1555,7 +1715,6 @@ public class BattleView extends FrameLayout {
                         || "en2en".equals(quiz.optString("qtype"))
                         || "sense".equals(quiz.optString("qtype"));
                 String jmOk = judgeWrongOk ? res.optString("correct_mean", "") : "";
-                int okHold = feedbackHoldMs();
                 String okTxt = "quick".equals(mode) ? "已刷 " + quickDone + " 词" : "伤害 +" + damage;
                 if (xpGain > 0) okTxt += "  ·  +" + xpGain + " XP";
                 if (combo > 1) okTxt += "  ·  连击 ×" + combo;
@@ -1565,12 +1724,10 @@ public class BattleView extends FrameLayout {
                 else if (crit) okTxt += "\n暴击";
                 if (judgeWrongOk && !jmOk.isEmpty()) {
                     okTxt += "\n正确释义：" + jmOk;
-                    meanHold = true;
                 } else if (choiceOk && !correctAnswer.isEmpty()) {
                     okTxt += "\n正确" + ("en2cn".equals(quiz.optString("qtype")) ? "释义：" : "单词：") + correctAnswer;
-                    meanHold = true;
                 }
-                showAnswerResult(true, okTxt, okHold);
+                showAnswerResult(true, okTxt);
                 if (newLevel > playerLevel) {
                     playerLevel = newLevel;
                     onLevelUp();
@@ -1585,12 +1742,9 @@ public class BattleView extends FrameLayout {
                     }
                 }
                 if ("quick".equals(mode)) {
-                    // 快刷无敌人：只振动+音效，300ms 快速下一题
                     boolean big = crit || wrongCnt > 0 || focusRevengeHit;
-                    if (big) Ui.vibrate(getContext(), new long[]{0, 40, 30, 55});
-                    else Ui.vibrate(getContext(), 20);
-                    Sfx.play(getContext(), big ? Sfx.CRIT : Sfx.HIT);
-                    after(nextDelay(), this::nextQuiz);
+                    impact(big ? Sfx.CRIT : Sfx.HIT);
+                    afterFeedback(this::nextQuiz);
                 } else {
                     hitEnemy(damage, crit, wrongCnt > 0 || focusRevengeHit);
                 }
@@ -1630,9 +1784,7 @@ public class BattleView extends FrameLayout {
                 quickCount.setText("已刷 " + quickDone + " 词");
                 int healthBefore = hp;
                 if ("quick".equals(mode)) {
-                    // 快刷无敌人：不扣血，只沉重振动+错误音效
-                    Ui.vibrate(getContext(), new long[]{0, 60, 50, 80, 50, 100});
-                    Sfx.play(getContext(), Sfx.HURT);
+                    impact(Sfx.HURT);
                 } else {
                     hitPlayer(enemy.optInt("atk", 10));
                 }
@@ -1640,7 +1792,7 @@ public class BattleView extends FrameLayout {
                 String hurtPre = dmgTaken > 0 ? "生命 -" + dmgTaken + " · " : "";
                 refreshGoal();
                 if ("spell".equals(quiz.optString("qtype")) && spellInput != null) {
-                    showAnswerResult(false, hurtPre + "正确答案：" + correctAnswer, feedbackHoldMs());
+                    showAnswerResult(false, hurtPre + "正确答案：" + correctAnswer);
                     spellTilesReveal(correctAnswer, false);
                 } else {
                     // V11.6 judge 题把 yes/no 转成 对/错 展示，与按钮高亮一致
@@ -1654,12 +1806,12 @@ public class BattleView extends FrameLayout {
                         display = correctAnswer;
                     }
                     // V16.0：答错反馈停留自定义时长
-                    showAnswerResult(false, hurtPre + "正确答案：" + display, feedbackHoldMs());
+                    showAnswerResult(false, hurtPre + "正确答案：" + display);
                     // V11.5 选项题答错：选中项红抖 + 正确答案绿框高亮
                     highlightOptions(answer, correctAnswer);
                 }
                 if (hp <= 0) finishRun(false);
-                else after(feedbackHoldMs(), this::nextQuiz);
+                else afterFeedback(this::nextQuiz);
             }
         } catch (RuntimeException error) {
             // 后端已经记过一次答案，不能重提同一道题。
@@ -1670,46 +1822,41 @@ public class BattleView extends FrameLayout {
 
     // ── 敌人/玩家受击 ─────────────────────────
 
-    private long nextDelay() {
-        return meanHold ? Math.max(1450, feedbackHoldMs()) : feedbackHoldMs();
+    private void impact(int kind) {
+        Sfx.play(getContext(), kind);
+        Ui.impact(getContext(), kind);
     }
 
-    /** 计分不依赖动画结束回调，系统关闭动画或页面暂停也能准确推进。 */
+    /** 同一次判定更新数字、血条、受击动作和声音。动画不阻塞下一题或结算。 */
     private void hitEnemy(int damage, boolean crit, boolean revenge) {
         int left = Math.max(0, enemy.optInt("hp", 0) - damage);
+        int full = Math.max(1, enemy.optInt("maxHp", 100));
         try {
             enemy.put("hp", left);
         } catch (org.json.JSONException invalid) {
             showRetry("无法刷新敌人", this::nextQuiz);
             return;
         }
-        boolean big = crit || revenge;
-        boolean animated = Ui.motion(getContext()) && portrait.isShown();
-        if (animated) {
-            int[] origin = location(portrait);
-            float x = tapX >= 0 ? tapX : getWidth() / 2f;
-            float y = tapY >= 0 ? tapY : getHeight() * .72f;
-            effects.fly(x, y, origin[0], origin[1], big ? Ui.GOLD : Ui.BLUE);
-        }
-        after(animated ? BattleEffects.FLIGHT_MS : 0, () -> {
-            float ratio = left / (float) Math.max(1, enemy.optInt("maxHp", 100));
-            enemyHp.setRatio(ratio);
-            enemyHp.flashHit();
-            enemyHp.setCritical(ratio > 0 && ratio <= .30f);
-            hpNumTxt.setText(left + " / " + enemy.optInt("maxHp", 100));
-            pulse(hpNumTxt);
-            if (left > 0) shake(portrait, 230);
-            pulse(heart);
-            damagePop.show((crit ? "暴击  " : "") + "−" + damage, revenge ? Ui.PURPLE : Ui.RED, 430);
+        boolean defeated = left == 0;
+        boolean heavy = crit || revenge || defeated;
+        int accent = crit || defeated ? Ui.GOLD : revenge ? Ui.PURPLE : Ui.RED;
+        impact(defeated ? Sfx.KILL : heavy ? Sfx.CRIT : Sfx.HIT);
+        float ratio = left / (float) full;
+        enemyHp.setRatio(ratio);
+        enemyHp.flashHit();
+        enemyHp.setCritical(ratio > 0 && ratio <= .30f);
+        hpNumTxt.setText(left + " / " + full);
+        hpNumTxt.setTextColor(Ui.RED);
+        pulse(hpNumTxt);
+        portrait.strike(heavy, defeated);
+        if (portrait.isShown()) {
             int[] point = location(portrait);
-            effects.burst(point[0], point[1], big ? 12 : 7, revenge ? Ui.PURPLE : Ui.GOLD, big ? 48 : 36);
-            if (big) Ui.vibrate(getContext(), new long[]{0, 45, 35, 60});
-            else Ui.vibrate(getContext(), 22);
-            Sfx.play(getContext(), big ? Sfx.CRIT : Sfx.HIT);
-            refreshGoal();
-            if (left <= 0) onKill();
-            else after(nextDelay(), this::nextQuiz);
-        });
+            effects.strike(point[0], point[1], heavy, defeated, accent);
+        }
+        damagePop.show((crit ? "暴击  " : revenge ? "复仇  " : "") + "−" + damage, accent, 395);
+        refreshGoal();
+        if (defeated) onKill();
+        else afterFeedback(this::nextQuiz);
     }
 
     private void hitPlayer(int atk) {
@@ -1742,12 +1889,13 @@ public class BattleView extends FrameLayout {
             showFeed("圣辉 · 恢复 1 点生命", Ui.PURPLE);
         }
         updateHud();
-        playerHp.flashHit();   // R2-5：玩家受击血条白闪反馈（独立于 160ms 平滑）
-        shake(heart, 220);
-        int[] center = location(heart);
-        effects.burst(center[0], center[1], 6, Ui.RED, 26);
-        Ui.vibrate(getContext(), new long[]{0, 70, 50, 90});   // 答错：沉重两段挫败震
-        Sfx.play(getContext(), Sfx.HURT);
+        impact(Sfx.HURT);
+        playerHp.flashHit();
+        if (heart.isShown()) {
+            shake(heart, 135);
+            int[] center = location(heart);
+            effects.strike(center[0], center[1], false, false, Ui.RED);
+        }
     }
 
     private void updateComboDots(int combo) { applyComboDots(combo, true); }
@@ -1768,13 +1916,11 @@ public class BattleView extends FrameLayout {
             return;
         }
         for (int i = to; i < from; i++) comboFills[i].setColor(Ui.RED);
-        main.postDelayed(() -> applyComboDots(to, false), 190);
+        main.postDelayed(() -> { if (combo == to) applyComboDots(to, false); }, 125);
     }
 
     private void triggerFlow() {
         showFlowBanner("进入心流", Ui.TEAL);
-        effects.ring(Ui.TEAL);
-        Sfx.play(getContext(), Sfx.EPIC);
         for (View slot : comboDots) pulse(slot);
     }
 
@@ -1806,28 +1952,15 @@ public class BattleView extends FrameLayout {
         flowTier = tier;
         if (tier >= 3) {
             showFlowBanner("心流沸腾 · 暴击 +5%", Ui.TEAL);
-            effects.ring(Ui.TEAL);
         } else if (tier == 2) {
             showFlowBanner("心流高涨", Ui.CYAN);
-            effects.ring(Ui.CYAN);
         }
     }
 
     private void onKill() {
         killsInRun++;
         bonusDamageMult = 1.0;   // 上一轮伤害增益作用于刚击杀的敌人，到此结算重置
-        Ui.vibrate(getContext(), new long[]{0, 50, 40, 70, 40, 90});   // 击杀胜利反馈
-        Sfx.play(getContext(), Sfx.KILL);                              // V11.8 击杀琶音
         sacrificeBtn.setVisibility(INVISIBLE);
-        int[] point = location(portrait);
-        effects.burst(point[0], point[1], 18, Ui.GOLD, 64);
-        effects.burst(point[0], point[1], 10, Ui.TEAL, 46);
-        portrait.animate().cancel();
-        if (Ui.motion(getContext())) {
-            portrait.animate().scaleX(.78f).scaleY(.78f).alpha(0f).setDuration(230).start();
-        } else {
-            portrait.setAlpha(0f);
-        }
         // V7.0 战斗胜利词魂：普通 15 / 精英 35 / Boss 60（冠军 ×1.5）
         boolean boss = enemy != null && enemy.optBoolean("boss", false);
         boolean elite = enemy != null && enemy.optBoolean("elite", false);
@@ -1848,7 +1981,7 @@ public class BattleView extends FrameLayout {
         if ("campaign".equals(mode)) {
             if (!layerFinal) {
                 enc++;
-                after(Math.max(320, nextDelay() - 240), () -> spawnEnemy(240));
+                afterFeedback(this::spawnEnemy);
                 return;
             }
             if (layer >= GameConfig.LAYER_COUNT) {
@@ -1856,7 +1989,7 @@ public class BattleView extends FrameLayout {
                 return;
             }
         }
-        after(Math.max(550, nextDelay()), shouldDrawReward() ? this::openRewardDraw : this::openSpring);
+        afterFeedback(shouldDrawReward() ? this::openRewardDraw : this::openSpring);
     }
 
     /** 是否翻牌：远征刚击杀的本层末场是精英（自然覆盖第 2、4 层；最终Boss前不翻牌）；无尽冠军（每 5 层）。 */
@@ -1874,7 +2007,7 @@ public class BattleView extends FrameLayout {
             bonusDamageMult = 1.30;   // V12.9 临时祝福：下一层伤害 +30%
             pendingBless = false;
         }
-        spawnEnemy(380);
+        spawnEnemy();
     }
 
     /** 关卡浮层不复用旧页面的输入焦点和倒计时。 */
@@ -2132,11 +2265,11 @@ public class BattleView extends FrameLayout {
         if (leaving) return;
         // 结算已确定。最后一次反馈仍可看完，返回键和切后台均不可把战绩改为放弃。
         leaving = true;
-        main.postDelayed(() -> {
+        afterFeedback(() -> {
             act.result().onFinish(win, mode, layer, wrongInRun, combo,
                     questionsInRun, correctInRun, maxCombo, killsInRun);
             act.show(MainActivity.Screen.RESULT);
-        }, Math.max(win ? 800 : 900, feedbackHoldMs()));
+        });
     }
 
     /** 返回键优先处理当前浮层。消费提交期间不能穿透到下一层。 */
@@ -2160,6 +2293,10 @@ public class BattleView extends FrameLayout {
             advanceLayer();
             return;
         }
+        if (enemyDetails.isShown() && feedbackAction == null) {
+            setDetailsExpanded(false, true);
+            return;
+        }
         pause(PauseCause.USER);
     }
 
@@ -2178,6 +2315,11 @@ public class BattleView extends FrameLayout {
             return;
         }
         paused = true;
+        if (feedbackAction != null) {
+            main.removeCallbacks(autoAdvance);
+            feedbackRemaining = Math.max(0, feedbackDeadline - SystemClock.uptimeMillis());
+            feedback.setVisibility(INVISIBLE);
+        }
         clock.stop();
         hideKeyboard();
         if (spellInput != null) spellInput.clearFocus();
@@ -2272,7 +2414,8 @@ public class BattleView extends FrameLayout {
         clearOverlays();
         Runnable next = deferred;
         deferred = null;
-        if (next != null) next.run();
+        if (feedbackAction != null) resumeFeedback();
+        else if (next != null) next.run();
         else if (answering) {
             clock.resume();
             if (spellInput != null) focusSpell();
@@ -2284,6 +2427,7 @@ public class BattleView extends FrameLayout {
         if (!paused || leaving) return;
         leaving = true;
         main.removeCallbacksAndMessages(null);
+        feedbackAction = tappedAction = null;
         deferred = null;
         int id = ++runId;
         if ("campaign".equals(mode) || questionsInRun == 0) {
@@ -2307,6 +2451,7 @@ public class BattleView extends FrameLayout {
     @Override protected void onDetachedFromWindow() {
         runId++;
         leaving = true;
+        feedbackAction = tappedAction = null;
         deferred = null;
         main.removeCallbacksAndMessages(null);
         clock.stop();
@@ -2350,8 +2495,8 @@ public class BattleView extends FrameLayout {
         v.setScaleX(1);
         v.setScaleY(1);
         float scale = v.getWidth() > dp(90) ? 1.02f : 1.09f;
-        v.animate().scaleX(scale).scaleY(scale).setDuration(90)
-                .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(150).start()).start();
+        v.animate().scaleX(scale).scaleY(scale).setDuration(42)
+                .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(108).start()).start();
     }
 
     private void showFeed(String text, int color) {
@@ -2361,16 +2506,12 @@ public class BattleView extends FrameLayout {
     private void onLevelUp() {
         feed.show("升级 · " + GameConfig.TITLE_NAMES[GameConfig.titleStage(playerLevel)] + " Lv." + playerLevel,
                 Ui.GOLD, 1200);
-        effects.burst(getWidth() / 2f, getHeight() * .42f, 18, Ui.GOLD, 98);
-        Ui.vibrate(getContext(), new long[]{0, 40, 30, 60, 30, 80, 40, 100});
-        Sfx.play(getContext(), Sfx.LEVEL);
+        main.postDelayed(() -> { if (!paused && !leaving) Sfx.play(getContext(), Sfx.LEVEL); }, 145);
     }
 
     private void showComboBanner(int n) {
         int color = n >= 20 ? Ui.PURPLE : n >= 15 ? Ui.ORANGE : n >= 10 ? Ui.GOLD : Ui.GREEN;
         showFlowBanner("连续答对 " + n + " 题", color);
-        Sfx.play(getContext(), Sfx.EPIC);
-        Ui.vibrate(getContext(), new long[]{0, 40, 30, 60, 30, 80});
     }
 
     private void showFlowBanner(String text, int color) {
@@ -2379,8 +2520,6 @@ public class BattleView extends FrameLayout {
 
     private void showGraduationSpark() {
         showFeed("单词毕业 · 进入长期记忆", Ui.GREEN);
-        effects.ring(Ui.GOLD);
-        Ui.vibrate(getContext(), new long[]{0, 30, 20, 40});
     }
 
     private int dp(float v) { return Ui.dp(getContext(), v); }
