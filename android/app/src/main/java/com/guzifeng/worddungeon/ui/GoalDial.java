@@ -15,23 +15,35 @@ import android.widget.TextView;
 final class GoalDial extends FrameLayout {
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF oval = new RectF();
-    private final float[] progress;
+    private final float[] progress, start, target;
     private final int[] colors;
     private final TextView percentage;
     private final TextView caption;
     private final float valueSize, captionSize;
-    private ValueAnimator animator;
+    private int percent = -1;
+    private final ValueAnimator animator = ValueAnimator.ofFloat(0, 1);
 
     GoalDial(Context context, String description, int... colors) {
         super(context);
         this.colors = colors;
         progress = new float[colors.length];
+        start = new float[colors.length];
+        target = new float[colors.length];
+        animator.setDuration(150);
+        animator.setInterpolator(Ui.EASE);
+        animator.addUpdateListener(a -> {
+            float fraction = a.getAnimatedFraction();
+            for (int i = 0; i < progress.length; i++) {
+                progress[i] = start[i] + fraction * (target[i] - start[i]);
+            }
+            invalidate();
+        });
         setWillNotDraw(false);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeCap(Paint.Cap.ROUND);
         LinearLayout label = new LinearLayout(context);
         label.setOrientation(LinearLayout.VERTICAL);
-        percentage = Ui.text(context, "—", description == null ? 14 : 21, Ui.TXT, true);
+        percentage = Ui.text(context, "—", description == null ? 18 : 21, Ui.TXT, true);
         percentage.setGravity(Gravity.CENTER);
         label.addView(percentage);
         valueSize = percentage.getTextSize();
@@ -45,6 +57,8 @@ final class GoalDial extends FrameLayout {
     }
 
     void setPercent(int value) {
+        if (percent == value) return;
+        percent = value;
         percentage.setText(value + "%");
     }
 
@@ -70,24 +84,15 @@ final class GoalDial extends FrameLayout {
     }
 
     void setProgress(float... next) {
-        if (animator != null) animator.cancel();
-        if (java.util.Arrays.equals(progress, next)) return;
+        if (java.util.Arrays.equals(target, next)) return;
+        animator.cancel();
+        System.arraycopy(next, 0, target, 0, target.length);
         if (!Ui.motion(getContext()) || !isAttachedToWindow()) {
             System.arraycopy(next, 0, progress, 0, progress.length);
             invalidate();
             return;
         }
-        float[] start = progress.clone();
-        animator = ValueAnimator.ofFloat(0, 1);
-        animator.setDuration(425);
-        animator.setInterpolator(Ui.EASE);
-        animator.addUpdateListener(a -> {
-            float fraction = (float) a.getAnimatedValue();
-            for (int i = 0; i < progress.length; i++) {
-                progress[i] = start[i] + fraction * (next[i] - start[i]);
-            }
-            invalidate();
-        });
+        System.arraycopy(progress, 0, start, 0, progress.length);
         animator.start();
     }
 
@@ -109,10 +114,7 @@ final class GoalDial extends FrameLayout {
     }
 
     @Override protected void onDetachedFromWindow() {
-        if (animator != null) {
-            animator.end();
-            animator = null;
-        }
+        if (animator.isStarted()) animator.end();
         super.onDetachedFromWindow();
     }
 }
