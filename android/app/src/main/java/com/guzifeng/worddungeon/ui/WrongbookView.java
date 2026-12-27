@@ -86,7 +86,7 @@ public class WrongbookView extends LibraryPage {
         body.removeAllViews();
         LinearLayout state = column();
         state.setGravity(Gravity.CENTER);
-        state.addView(text("暂时无法读取错词本", 16, Ui.TXT, true));
+        state.addView(centerText("暂时无法读取错词本", 16, Ui.TXT, true));
         state.addView(gap(18));
         state.addView(action("重新加载", false, this::refresh), lp(dp(180), -2));
         body.addView(state, fill());
@@ -97,7 +97,7 @@ public class WrongbookView extends LibraryPage {
         intro.setGravity(Gravity.CENTER);
         intro.addView(new Notebook(act), lp(dp(220), dp(164)));
         intro.addView(gap(14));
-        intro.addView(text("暂时没有错词", 23, Ui.TXT, true));
+        intro.addView(centerText("暂时没有错词", 23, Ui.TXT, true));
         TextView help = text("答错的单词会按错误次数分组，方便你集中复习。", 14, Ui.MUT, false);
         help.setGravity(Gravity.CENTER);
         help.setLineSpacing(dp(4), 1f);
@@ -135,8 +135,8 @@ public class WrongbookView extends LibraryPage {
             LinearLayout group = column();
             group.setGravity(Gravity.CENTER);
             group.setMinimumHeight(dp(55));
-            group.addView(text(String.valueOf(counts[i]), 22, counts[i] > 0 ? COLORS[i] : Ui.MUT, true));
-            group.addView(text(GRADES[i], 13, Ui.MUT, false));
+            group.addView(centerText(String.valueOf(counts[i]), 22, counts[i] > 0 ? COLORS[i] : Ui.MUT, true));
+            group.addView(centerText(GRADES[i], 13, Ui.MUT, false));
             if (counts[i] > 0) {
                 int first = offset;
                 group.setContentDescription("跳至" + GRADES[i] + "，" + counts[i] + " 词");
@@ -266,9 +266,9 @@ public class WrongbookView extends LibraryPage {
             done.setGravity(Gravity.CENTER);
             done.addView(iconTile("check", Ui.GREEN));
             done.addView(gap(14));
-            done.addView(text("复习完成", 23, Ui.TXT, true));
+            done.addView(centerText("复习完成", 23, Ui.TXT, true));
             done.addView(gap(8));
-            done.addView(text("共复习 " + index + " 词，记住了 " + remembered + " 词", 14, Ui.MUT, false));
+            done.addView(centerText("共复习 " + index + " 词，记住了 " + remembered + " 词", 14, Ui.MUT, false));
             done.addView(gap(20));
             done.addView(action("返回错词本", true, this::refresh), lp(dp(204), -2));
             body.addView(scroll(done), fill());
@@ -332,6 +332,7 @@ public class WrongbookView extends LibraryPage {
             setBackground(Ui.glass(24));
             setPadding(Ui.dp(c, 20), Ui.dp(c, 26), Ui.dp(c, 20), Ui.dp(c, 20));
             errors = Ui.text(c, "", 13, Ui.MUT, true);
+            errors.setGravity(Gravity.CENTER);
             addView(errors);
             addView(Ui.spacer(c, 16));
             word = Ui.text(c, "", 30, Ui.TXT, true);
@@ -373,6 +374,7 @@ public class WrongbookView extends LibraryPage {
     /** 空态插画：两张词卡和一枚完成标记。所有尺寸按设计稿等比缩放。 */
     private static final class Notebook extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Typeface label = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
         Notebook(Context c) { super(c); }
 
@@ -395,7 +397,7 @@ public class WrongbookView extends LibraryPage {
             paint.setColor(Ui.WHITE);
             canvas.drawRoundRect(-54, -47, 75, 51, 15, 15, paint);
             paint.setColor(Ui.BLUE);
-            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            paint.setTypeface(label);
             paint.setTextSize(32f);
             canvas.drawText("Aa", -35, -3, paint);
             paint.setColor(0xFFD2E5FC);

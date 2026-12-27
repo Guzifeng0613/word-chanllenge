@@ -29,7 +29,6 @@ abstract class LibraryPage extends LinearLayout {
         act = (MainActivity) c;
         setOrientation(VERTICAL);
         setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
-        setBackground(new AmbientBackground(0));
         header = Ui.header(c, title, act::onBackPressed);
         addView(header, lp(-1, -2));
     }
@@ -139,6 +138,12 @@ abstract class LibraryPage extends LinearLayout {
 
     final TextView text(String label, float sp, int color, boolean bold) {
         return Ui.text(act, label, sp, color, bold);
+    }
+
+    final TextView centerText(String label, float sp, int color, boolean bold) {
+        TextView t = text(label, sp, color, bold);
+        t.setGravity(Gravity.CENTER);
+        return t;
     }
 
     final int dp(float value) { return Ui.dp(act, value); }
