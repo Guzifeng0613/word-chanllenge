@@ -75,8 +75,12 @@ final class BattleMessage extends LinearLayout {
         setVisibility(VISIBLE);
         if (Ui.motion(getContext())) {
             setAlpha(main || damage ? .94f : .75f);
+            float scale = damage ? 1.21f : 1f;
+            setScaleX(scale);
+            setScaleY(scale);
             setTranslationY(gap);
-            animate().alpha(1f).translationY(damage ? -gap : 0f).setDuration(damage ? 145 : 95)
+            animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .translationY(damage ? -gap : 0f).setDuration(damage ? 145 : 95)
                     .setInterpolator(Ui.EASE).start();
         }
         // 答题反馈与推进动作一起关闭，暂停或跳过不会留下另一个计时器。
@@ -95,6 +99,8 @@ final class BattleMessage extends LinearLayout {
         animate().cancel();
         setVisibility(GONE);
         setAlpha(1);
+        setScaleX(1);
+        setScaleY(1);
         setTranslationY(0);
     }
 

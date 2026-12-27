@@ -28,7 +28,6 @@ import android.widget.TextView;
 import com.guzifeng.worddungeon.App;
 import com.guzifeng.worddungeon.MainActivity;
 import com.guzifeng.worddungeon.core.RunState;
-import com.guzifeng.worddungeon.core.DamageCalc;
 import com.guzifeng.worddungeon.core.GameConfig;
 import com.guzifeng.worddungeon.core.CardCatalog;
 import com.guzifeng.worddungeon.core.WordBank;
@@ -76,7 +75,6 @@ public class BattleView extends FrameLayout {
     private int hp = 100;
     private int maxHp = 100;   // V12.9 体魄：最大生命（100 + 10×vigor）
     // V12.9 祭坛永久祝福（开局读 meta.altar，局内只读）
-    private int edgeLv = 0;      // 词锋：基础伤害+1/级
     private int reviveLv = 0;    // 复苏：每局免死复活次数
     private int reviveUsed = 0;  // 本局已用复活次数
     private boolean saintLv = false;   // V13.0 彩蛋圣辉：开局+15魂、产出+15%（后端）、每局1次圣辉复活
@@ -762,7 +760,6 @@ public class BattleView extends FrameLayout {
         JSONObject altar = stats.optJSONObject("altar");
         if (altar == null) altar = new JSONObject();
         playerLevel = stats.optInt("level", 1);
-        edgeLv = altar.optInt("edge", 0);
         reviveLv = altar.optInt("revive", 0);
         reviveUsed = 0;
         saintLv = altar.optInt("saint", 0) == 1;
@@ -892,7 +889,9 @@ public class BattleView extends FrameLayout {
             topTxt.setText("无尽 · 第 " + layer + " 层");
         }
         buildTopRight();
-        summonBanner.show((boss ? "首领降临  ·  " : "遭遇  ·  ") + name, tint, 500);
+        if (boss || elite || champion) {
+            summonBanner.show((boss ? "首领降临  ·  " : "遭遇  ·  ") + name, tint, 500);
+        }
         pickGoal();
         sacrificeUsed = false;
         setupSacrifice();
@@ -939,7 +938,7 @@ public class BattleView extends FrameLayout {
                 hideKeyboard();
                 sacrificeBtn.setVisibility(INVISIBLE);
                 killViaSacrifice = damage >= enemy.optInt("hp", 0);
-                hitEnemy(damage, false, false);
+                hitEnemy(damage, false, false, 0);
             }
             settled();
         });
@@ -1583,19 +1582,10 @@ public class BattleView extends FrameLayout {
             body.put("book", act.book);   // V13.13：活动词书（CS 书用 cm 判答）
             body.put("mode", mode);
             if ("quick".equals(mode)) body.put("quick_level", act.quickLevel);
-            // R4：击杀词魂入账接线——非快刷才预测本题是否击杀敌人并下发 kill 标志，
-            // 后端仅在 isCorrect && kill && !quick 时入账（普通15/精英35/Boss60，冠军×1.5）。
-            // 用 DamageCalc 同参本地估算伤害，与敌人剩余 HP 比较预测 kill，避免后端入账分支死代码。
+            body.put("focus_revenge", focusRevenge);
             if (!"quick".equals(mode) && enemy != null) {
-                int enemyHp = enemy.optInt("hp", 0);
-                String wstate = quiz.optBoolean("graduated", false) ? "MASTERED"
-                        : (quiz.optBoolean("review", false) ? "FAMILIAR" : "NEW");
-                int runMiss = runState != null ? runState.runMisses(quiz.optString("word")) : 0;
-                DamageCalc.Result est = DamageCalc.calc(quiz.optString("word"), wstate, combo,
-                        quiz.optString("qtype"), quiz.optDouble("timeLimit", 6), remainSec,
-                        runMiss, crit, critMultSend, bonusDamageMult,
-                        GameConfig.BASE_DAMAGE + edgeLv);
-                body.put("kill", est.total >= enemyHp);
+                body.put("enemy_hp", enemy.optInt("hp"));
+                body.put("soul_magnet", soulMagnet);
                 body.put("kill_kind", enemy.optBoolean("boss", false) ? "boss"
                         : (enemy.optBoolean("elite", false) ? "elite" : "normal"));
                 body.put("champion", enemy.optBoolean("champion", false));
@@ -1646,14 +1636,8 @@ public class BattleView extends FrameLayout {
             // V13.1：本题是否为「错词消化闭环」按比例穿插的错词；答对则给绿色「已攻克」反馈（与紫色复仇区分）
             boolean wasReplay = quiz.optBoolean("wrongReplay", false);
             // P0-2 凝神复仇：连错2次挂的"下一题"标记是一次性——无论本题对错都消耗；答对则伤害额外+25%
-            boolean focusRevengeHit = false;
-            if (focusRevenge) {
-                focusRevenge = false;
-                if (ok) {
-                    damage = (int) Math.round(damage * (1.0 + GameConfig.FOCUS_REVENGE_BONUS));
-                    focusRevengeHit = true;
-                }
-            }
+            boolean focusRevengeHit = focusRevenge && ok;
+            focusRevenge = false;
             int xpGain = res.optInt("xp_gained", 0);
             int newLevel = res.optInt("level", 1);
             String correctAnswer = res.optString("correct_answer", "");
@@ -1663,7 +1647,8 @@ public class BattleView extends FrameLayout {
                 updateHud();
             }
             // V14.0.1 本局词魂获得量累计（击杀奖励 soul_gain，与结算页「本局收获」同源）
-            act.soulsGained += res.optInt("soul_gain", 0);
+            int soulGain = res.optInt("soul_gain", 0);
+            act.soulsGained += soulGain;
             // V14.0.1 新学词收集（结算页 chip）：以后端 is_new_word 权威判定。
             //   旧条件 state=="NEW" 永不成立（SrsEngine 新词 state 是 LEARNING），导致「新学词 0」。
             //   移到公共位置：答对/答错第一次见的词都算「本次新学」。
@@ -1733,19 +1718,20 @@ public class BattleView extends FrameLayout {
                         || "en2en".equals(quiz.optString("qtype"))
                         || "sense".equals(quiz.optString("qtype"));
                 String jmOk = judgeWrongOk ? res.optString("correct_mean", "") : "";
-                String okTxt = "quick".equals(mode) ? "已刷 " + quickDone + " 词" : "伤害 +" + damage;
-                if (xpGain > 0) okTxt += "  ·  +" + xpGain + " XP";
-                if (combo > 1) okTxt += "  ·  连击 ×" + combo;
+                String okTxt = "";
+                if (enemyDetails.isShown()) {
+                    okTxt = "伤害 +" + damage;
+                    if (xpGain > 0) okTxt += "  ·  +" + xpGain + " XP";
+                    if (combo > 1) okTxt += "  ·  连击 ×" + combo;
+                }
                 if (wasReplay && res.optBoolean("digested", false)) okTxt += "\n已攻克错词";
                 else if (focusRevengeHit) okTxt += "\n凝神复仇 · 伤害 +25%";
-                else if (wrongCnt > 0) okTxt += "\n复仇 · 伤害 ×" + (wrongCnt >= 2 ? 2.0 : 1.5);
-                else if (crit) okTxt += "\n暴击";
                 if (judgeWrongOk && !jmOk.isEmpty()) {
                     okTxt += "\n正确释义：" + jmOk;
                 } else if (choiceOk && !correctAnswer.isEmpty()) {
                     okTxt += "\n正确" + ("en2cn".equals(quiz.optString("qtype")) ? "释义：" : "单词：") + correctAnswer;
                 }
-                showAnswerResult(true, okTxt);
+                showAnswerResult(true, okTxt.trim());
                 if (newLevel > playerLevel) {
                     playerLevel = newLevel;
                     onLevelUp();
@@ -1764,7 +1750,7 @@ public class BattleView extends FrameLayout {
                     impact(big ? Sfx.CRIT : Sfx.HIT);
                     afterFeedback(this::nextQuiz);
                 } else {
-                    hitEnemy(damage, crit, wrongCnt > 0 || focusRevengeHit);
+                    hitEnemy(damage, crit, wrongCnt > 0 || focusRevengeHit, soulGain);
                 }
             } else {
                 questionsInRun++;
@@ -1846,7 +1832,7 @@ public class BattleView extends FrameLayout {
     }
 
     /** 同一次判定更新数字、血条、受击动作和声音。动画不阻塞下一题或结算。 */
-    private void hitEnemy(int damage, boolean crit, boolean revenge) {
+    private void hitEnemy(int damage, boolean crit, boolean revenge, int soulGain) {
         int left = Math.max(0, enemy.optInt("hp", 0) - damage);
         int full = Math.max(1, enemy.optInt("maxHp", 100));
         try {
@@ -1873,7 +1859,7 @@ public class BattleView extends FrameLayout {
         portrait.strike(heavy, defeated);
         damagePop.show((crit ? "暴击  " : revenge ? "复仇  " : "") + "−" + damage, accent, 395);
         refreshGoal();
-        if (defeated) onKill();
+        if (defeated) onKill(soulGain);
         else afterFeedback(this::nextQuiz);
     }
 
@@ -1975,26 +1961,16 @@ public class BattleView extends FrameLayout {
         }
     }
 
-    private void onKill() {
+    private void onKill(int soulGain) {
         killsInRun++;
         bonusDamageMult = 1.0;   // 上一轮伤害增益作用于刚击杀的敌人，到此结算重置
         sacrificeBtn.setVisibility(INVISIBLE);
-        // V7.0 战斗胜利词魂：普通 15 / 精英 35 / Boss 60（冠军 ×1.5）
-        boolean boss = enemy != null && enemy.optBoolean("boss", false);
-        boolean elite = enemy != null && enemy.optBoolean("elite", false);
-        int soulGain = boss ? 60 : elite ? 35 : 15;
-        if (enemy != null && enemy.optBoolean("champion", false)) soulGain = Math.round(soulGain * 1.5f);
-        // R4：基础击杀词魂已由后端 kill 入账、随 answer 响应返回权威 souls（submit 已同步 act.souls），
-        // 此处不再重复累加基础值，避免双计与"内存+N 被下一响应覆盖归零"。
         if (killViaSacrifice) {
             // V12.9 献祭击杀：跳过答题、牺牲击杀词魂（基础与 magnet 差额都不发）
             killViaSacrifice = false;
             showFeed("献祭击杀 · 未获得词魂", Ui.MUT);
         } else {
-            // 仅补前端独有、后端未建模的 soulMagnet 差额（+30%，V12.9 由 +40% 下调）。
-            if (soulMagnet) act.souls += Math.round(soulGain * 0.3f);
-            updateHud();
-            showFeed("击败敌人 · 词魂 +" + (soulMagnet ? Math.round(soulGain * 1.3f) : soulGain), Ui.GOLD);
+            showFeed("击败敌人 · 词魂 +" + soulGain, Ui.GOLD);
         }
         if ("campaign".equals(mode)) {
             if (!layerFinal) {

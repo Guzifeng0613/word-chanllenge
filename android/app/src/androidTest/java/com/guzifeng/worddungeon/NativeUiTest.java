@@ -315,6 +315,34 @@ public class NativeUiTest {
         }
     }
 
+    @Test public void damageAndRewardUseTheSameFinalHit() throws Exception {
+        ProgressStore store = ProgressStore.get(App.ctx());
+        SQLiteDatabase db = store.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            store.saveMeta(store.getMeta().put("altar", new JSONObject()).put("souls", 0));
+            WordRec fresh = new WordRec();
+            fresh.due = System.currentTimeMillis() + 86400000;
+            BackendRouter api = new BackendRouter(App.ctx());
+            JSONObject answer = new JSONObject().put("word", "apple").put("answer", "apple")
+                    .put("qtype", "cn2en").put("mode", "campaign").put("book", "gaokao")
+                    .put("time_limit", 8).put("remain", 7).put("souls", 10)
+                    .put("soul_magnet", true).put("focus_revenge", true);
+            for (int hp : new int[]{20, 19}) {
+                store.upsertRec("apple", fresh, System.currentTimeMillis() / 1000);
+                JSONObject hit = api.dispatch("/quiz/answer", "POST", answer.put("enemy_hp", hp));
+                int reward = hp == 19 ? 25 : 0; // 20 fast-kill souls plus 5 in-run magnet souls
+                assertEquals(19, hit.getInt("damage"));
+                assertEquals(19, hit.getJSONObject("detail").getInt("total"));
+                assertEquals(reward, hit.getInt("soul_gain"));
+                assertEquals(10 + reward, hit.getInt("souls"));
+                assertEquals(hp == 19 ? 20 : 0, store.getMeta().getInt("souls"));
+            }
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     @Test public void singleWordWritesRefreshTheHomeAndReviewSnapshots() throws Exception {
         // Keep this router private to the rollback transaction. Never publish a
         // simulated word or answer to the running Activity.

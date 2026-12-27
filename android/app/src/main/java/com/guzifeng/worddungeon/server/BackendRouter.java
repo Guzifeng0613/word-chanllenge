@@ -189,8 +189,8 @@ public class BackendRouter {
         // 卡效果入参（R2-A）：暴击率（未显式指定 crit 时由后端掷骰）/汲词回血比例
         double critChance = b.optDouble("crit_chance", 0.0);
         double lifestealPct = b.optDouble("lifesteal_pct", 0.0);
-        // 击杀即入账：本答是否为击杀 + 敌人类型（普通15/精英35/Boss60，冠军×1.5）
-        boolean kill = b.optBoolean("kill", false);
+        // 使用最终伤害判断击杀，避免用复习标记猜测熟练度导致奖励和扣血不一致。
+        int enemyHp = b.optInt("enemy_hp", 0);
         String killKind = b.optString("kill_kind", "normal");
         boolean champion = b.optBoolean("champion", false);
         String shown = b.isNull("shown") ? null : b.optString("shown", null);
@@ -247,22 +247,29 @@ public class BackendRouter {
             dr = DamageCalc.calc(word, state, combo, qtype, timeLimit, remain,
                     runMisses, crit, critMult, cardMult, baseDamage);
             dmg = dr.total;
+            if (b.optBoolean("focus_revenge")) {
+                dmg = (int) Math.round(dmg * (1.0 + GameConfig.FOCUS_REVENGE_BONUS));
+                dr.detail.put("focus_revenge", true);
+                dr.detail.put("total", dmg);
+            }
             if (lifestealPct > 0) healBack = (int) Math.round(dmg * lifestealPct);
         }
 
-        // 词魂局内制（V11.8）：击杀词魂不再写入持久钱包，改为返回局内增量 soul_gain
+        boolean kill = b.has("enemy_hp") ? enemyHp > 0 && dmg >= enemyHp : b.optBoolean("kill");
         int souls = b.optInt("souls", 0);
         int soulGain = 0;
         if (isCorrect && kill && !"quick".equals(mode)) {
             int reward = "boss".equals(killKind) ? 60 : "elite".equals(killKind) ? 35 : 15;
             if (champion) reward = Math.round(reward * 1.5f);
+            // 词魂引力只增加局内余额，按敌人基础奖励计算。
+            int magnet = b.optBoolean("soul_magnet") ? Math.round(reward * .3f) : 0;
             // V12.9 击杀质量加成：拼写击杀 ×1.2；3 秒内 PERFECT 击杀 ×1.3（不叠加）
             double quality = "spell".equals(qtype) ? 1.2 : (fast ? 1.3 : 1.0);
             // V12.9 贪婪：战魂产出 +8%/级；V13.0 圣辉：额外 +15%
             reward = (int) Math.round(reward * quality
                     * (1.0 + 0.08 * greedLv + 0.15 * saintLv));
-            soulGain = reward;
-            souls += reward;
+            soulGain = reward + magnet;
+            souls += soulGain;
             // V14.0.1 击杀词魂持久化：此前击杀奖励只进响应、从未写回 DB，导致结算/主页持久余额恒 0。
             //   此处只累计击杀收益（reward），不混入前端上传的局内余额 souls（那含心流等局内机制值）。
             meta.put("souls", meta.optInt("souls", 0) + reward);

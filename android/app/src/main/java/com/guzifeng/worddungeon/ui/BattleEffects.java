@@ -3,6 +3,7 @@ package com.guzifeng.worddungeon.ui;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.os.SystemClock;
 import android.view.View;
 
@@ -11,6 +12,7 @@ final class BattleEffects extends View {
     private static final int CONTACT_MS = 100;
     private static final int STRIKE_MS = 155;
     private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path slash = new Path();
     private final float[] dx = new float[18], dy = new float[18];
     private final float density;
     private float touchX, touchY, centerX, centerY;
@@ -69,10 +71,19 @@ final class BattleEffects extends View {
         if (contactAt != 0 && now - contactAt < CONTACT_MS) {
             active = true;
             float t = (now - contactAt) / (float) CONTACT_MS;
-            brush.setStrokeWidth(density * 2);
+            brush.setStrokeWidth(density * (3 - t * 2));
             brush.setColor(contactColor);
             brush.setAlpha(Math.round(196 * (1 - t)));
             c.drawCircle(touchX, touchY, density * (8 + 15 * t), brush);
+            // 触点先紧后松。让选中的答案留在原位，视线沿着冲击线回到敌人。
+            float inner = density * (6 + 13 * t);
+            float outer = inner + density * 9 * (1 - t);
+            for (int i = 0; i < 4; i++) {
+                float sx = (i & 1) == 0 ? .8f : -.8f;
+                float sy = (i & 2) == 0 ? .6f : -.6f;
+                c.drawLine(touchX + sx * inner, touchY + sy * inner,
+                        touchX + sx * outer, touchY + sy * outer, brush);
+            }
         }
         if (chargeAt != 0 && now - chargeAt < CONTACT_MS) {
             active = true;
@@ -107,15 +118,40 @@ final class BattleEffects extends View {
                 c.drawLine(centerX + dx[i] * tail, centerY + dy[i] * tail,
                         centerX + dx[i] * head, centerY + dy[i] * head, brush);
             }
-            if (t < .45f) {
-                brush.setColor(Ui.WHITE);
-                brush.setAlpha(Math.round(240 * (1 - t / .45f)));
-                brush.setStrokeWidth(density * (strong ? 4 : 2));
-                float w = density * (strong ? 22 : 15);
-                c.drawLine(centerX - w, centerY + w * .65f, centerX + w, centerY - w * .65f, brush);
+            if (t < .78f) {
+                // 斩痕在第一帧达到最亮，重击追加交叉斩。只在头像内绘制，不遮挡题目。
+                int alpha = Math.round(255 * (1 - t * t / (.78f * .78f)));
+                float reach = density * (strong ? 30 : 26) * (.82f + .18f * ease);
+                float half = density * (strong ? 5f : 3.7f) * (1 - t);
+                c.save();
+                c.translate(centerX, centerY);
+                c.rotate(-38);
+                blade(c, reach, half, alpha);
+                if (strong) {
+                    c.rotate(88);
+                    blade(c, reach * .77f, half * .76f, alpha);
+                }
+                c.restore();
             }
         }
         if (active) postInvalidateOnAnimation();
+    }
+
+    private void blade(Canvas canvas, float reach, float half, int alpha) {
+        slash.rewind();
+        slash.moveTo(-reach, 0);
+        slash.lineTo(0, -half);
+        slash.lineTo(reach, 0);
+        slash.lineTo(-half, half);
+        slash.close();
+        brush.setStyle(Paint.Style.FILL);
+        brush.setColor(strong ? 0xFFFFB124 : accent);
+        brush.setAlpha(alpha);
+        canvas.drawPath(slash, brush);
+        brush.setColor(Ui.WHITE);
+        brush.setAlpha(alpha);
+        brush.setStrokeWidth(Math.max(density, half * .72f));
+        canvas.drawLine(-reach * .74f, 0, reach * .86f, 0, brush);
     }
 
     @Override protected void onDetachedFromWindow() {
