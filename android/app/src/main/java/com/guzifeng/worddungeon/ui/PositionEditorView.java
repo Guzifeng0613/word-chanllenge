@@ -217,7 +217,7 @@ public class PositionEditorView extends LibraryPage {
 
         void changeScene() {
             sample.removeAllViews();
-            sample.setPadding(dp(14), dp(12), dp(14), dp(12));
+            sample.setPadding(dp(16), dp(6), dp(16), dp(10));
             if (Positions.SCENE_REVIEW.equals(scene())) mockReview(sample);
             else mockBattle(sample, Positions.SCENE_QUICK.equals(scene()));
             requestLayout();
@@ -227,7 +227,7 @@ public class PositionEditorView extends LibraryPage {
             int w = MeasureSpec.getSize(widthSpec), h = MeasureSpec.getSize(heightSpec);
             setMeasuredDimension(w, h);
             int base = dp(360);
-            int baseH = dp(640);
+            int baseH = dp(688);
             sample.measure(MeasureSpec.makeMeasureSpec(base, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             baseH = Math.max(baseH, sample.getMeasuredHeight());
@@ -342,92 +342,133 @@ public class PositionEditorView extends LibraryPage {
 
     private void mockBattle(LinearLayout sample, boolean quick) {
         LinearLayout top = row();
-        top.setMinimumHeight(dp(44));
-        top.addView(Ui.icon(act, "pause", 20, Ui.BLUE));
-        top.addView(gap(8));
-        top.addView(centered(quick ? "快速刷题" : "第 1 层 · 热身回廊  1/2", 15, Ui.TXT), stretch());
-        if (quick) top.addView(text("已刷 12 词", 12, Ui.MUT, true));
+        top.setMinimumHeight(dp(46));
+        View pause = Ui.icon(act, "pause", 19, Ui.BLUE);
+        pause.setPadding(dp(9), dp(9), dp(9), dp(9));
+        pause.setBackground(Ui.glass(19));
+        top.addView(pause, lp(dp(38), dp(38)));
+        top.addView(gap(12));
+        top.addView(text(quick ? "快速刷题" : "第 1 层 · 热身回廊  1/2", 16, Ui.TXT, true), stretch());
+        if (quick) top.addView(text("已刷 12 词", 14, Ui.MUT, true));
         else top.addView(pips(false));
         sample.addView(top);
-        if (quick) {
-            sample.addView(new View(act), fill());
-        } else {
-            LinearLayout enemy = group(sample);
-            LinearLayout status = row();
-            status.addView(new MonsterPortrait(act, "confuser"), lp(dp(64), dp(64)));
-            status.addView(gap(10));
-            LinearLayout detail = column();
-            detail.addView(text("易混词妖", 17, Ui.TXT, true));
-            detail.addView(text("答错或超时受到 8 点伤害", 12, Ui.MUT, false));
-            detail.addView(gap(6));
-            detail.addView(Ui.bar(act, .75f, Ui.RED, Ui.RED, 6)[0]);
-            detail.addView(text("27 / 36", 12, Ui.TXT, true));
-            status.addView(detail, stretch());
-            enemy.addView(status);
-            enemy.addView(gap(8));
-            divider(enemy);
-            enemy.addView(gap(10));
-            LinearLayout objective = row();
-            objective.addView(text("本场连击达到 4", 12, Ui.TXT, true), stretch());
-            objective.addView(text("进行中", 12, Ui.BLUE, true));
-            enemy.addView(objective);
-            enemy.addView(gap(8));
-            TextView sacrifice = centered("献祭  ·  40 词魂换 45 伤害", 12, Ui.MUT);
-            sacrifice.setBackground(Ui.card(12, Ui.BG_PILL, 0, 0));
-            sacrifice.setMinimumHeight(dp(35));
-            enemy.addView(sacrifice);
-            sample.addView(gap(12));
+        if (!quick) {
+            sample.addView(gap(7));
+            mockEnemy(sample);
         }
-        LinearLayout combo = column();
-        combo.setGravity(Gravity.CENTER);
-        combo.addView(centered("连击  2", 17, Ui.BLUE));
+        sample.addView(new View(act), new LayoutParams(-1, 0, .8f));
+
+        LinearLayout combo = row();
+        combo.setPadding(dp(6), dp(11), dp(6), dp(11));
+        combo.addView(Ui.icon(act, "bolt", 18, Ui.BLUE));
+        combo.addView(gap(4));
+        combo.addView(text("连击", 13, Ui.MUT, true));
         combo.addView(gap(6));
-        combo.addView(pips(true), lp(-2, -2));
+        combo.addView(text("2", 20, Ui.BLUE, true));
+        combo.addView(gap(10));
+        combo.addView(pips(true));
+        TextView tip = text("连续答对 5 题进入心流", 12, Ui.MUT, false);
+        tip.setGravity(Gravity.END);
+        combo.addView(tip, stretch());
         sample.addView(combo);
 
-        LinearLayout question = group(sample);
+        LinearLayout question = column();
+        question.setPadding(dp(16), dp(14), dp(16), dp(16));
+        question.setBackground(Ui.glass(24));
         LinearLayout time = row();
         time.addView(Ui.posBadge(act, "n."));
         time.addView(new View(act), stretch());
-        time.addView(text("4.2 秒", 13, Ui.BLUE, true));
+        time.addView(text("4.2 秒", 14, Ui.BLUE, true));
         question.addView(time);
-        question.addView(centered("alarm", 28, Ui.TXT));
+        question.addView(gap(8));
+        question.addView(centered("alarm", 32, Ui.TXT));
+        question.addView(gap(7));
         question.addView(centered("选择正确的中文释义", 13, Ui.MUT));
-        question.addView(gap(10));
+        question.addView(gap(14));
         question.addView(Ui.bar(act, .68f, Ui.BLUE, Ui.CYAN, 5)[0]);
-        sample.addView(gap(11));
+        sample.addView(question);
+        sample.addView(gap(12));
+
         String[] options = {"应当，将要", "惊恐，警报", "判断，法官", "荣誉，光荣"};
         LinearLayout line = null;
         for (int i = 0; i < options.length; i++) {
             if (quick || i % 2 == 0) {
                 line = row();
-                if (i > 0) sample.addView(gap(8));
+                if (i > 0) sample.addView(gap(10));
                 sample.addView(line);
-            } else line.addView(gap(8));
+            } else line.addView(gap(10));
             LinearLayout answer = row();
-            answer.setBackground(Ui.glass(14));
-            answer.setPadding(dp(11), dp(9), dp(11), dp(9));
-            answer.setMinimumHeight(dp(50));
-            answer.addView(text(String.valueOf((char) ('A' + i)), 14, Ui.BLUE, true));
-            answer.addView(gap(10));
-            answer.addView(text(options[i], 14, Ui.TXT, false), stretch());
+            answer.setBackground(Ui.glass(17));
+            answer.setPadding(dp(11), dp(9), dp(10), dp(9));
+            answer.setMinimumHeight(dp(quick ? 56 : 62));
+            TextView number = centered(String.valueOf(i + 1), 13, Ui.BLUE);
+            number.setBackground(Ui.card(9, Ui.CARD2, 0, 0));
+            answer.addView(number, lp(dp(26), dp(26)));
+            answer.addView(gap(9));
+            answer.addView(text(options[i], quick ? 16 : 15, Ui.TXT, false), stretch());
             line.addView(answer, stretch());
         }
         sample.addView(new View(act), fill());
         if (!quick) {
             sample.addView(gap(10));
             LinearLayout player = row();
-            player.setPadding(dp(12), dp(13), dp(12), dp(13));
-            player.setBackground(Ui.glass(15));
-            player.addView(Ui.icon(act, "heart", 18, Ui.GREEN));
+            player.setPadding(dp(13), dp(13), dp(13), dp(13));
+            player.setBackground(Ui.glass(20));
+            player.addView(Ui.icon(act, "heart", 20, Ui.GREEN));
             player.addView(gap(6));
-            player.addView(text("100 / 100", 13, Ui.TXT, true));
-            player.addView(gap(8));
+            player.addView(text("生命 100/100", 13, Ui.TXT, true));
+            player.addView(gap(10));
             player.addView(Ui.bar(act, 1, Ui.GREEN, Ui.GREEN, 7)[0], new LayoutParams(0, dp(7), 1f));
             player.addView(gap(12));
+            player.addView(Ui.icon(act, "spark", 17, Ui.GOLD));
+            player.addView(gap(4));
             player.addView(text("词魂 0", 13, Ui.GOLD, true));
             sample.addView(player);
         }
+    }
+
+    private void mockEnemy(LinearLayout sample) {
+        LinearLayout enemy = column();
+        enemy.setBackground(Ui.glass(23));
+        enemy.setPadding(dp(14), dp(12), dp(14), dp(9));
+        LinearLayout status = row();
+        status.addView(new MonsterPortrait(act, "confuser"), lp(dp(66), dp(66)));
+        status.addView(gap(10));
+        LinearLayout detail = column();
+        LinearLayout name = row();
+        name.addView(text("易混词妖", 18, Ui.TXT, true), stretch());
+        TextView statusTag = text("普通战", 12, Ui.CYAN, true);
+        statusTag.setBackground(Ui.pill(Ui.CARD2, 0));
+        statusTag.setPadding(dp(8), dp(3), dp(8), dp(3));
+        name.addView(statusTag);
+        detail.addView(name);
+        detail.addView(gap(3));
+        detail.addView(text("答错或超时扣 8 点生命", 12, Ui.MUT, false));
+        detail.addView(gap(4));
+        LinearLayout health = row();
+        health.addView(Ui.bar(act, .75f, Ui.RED, Ui.RED, 6)[0], new LayoutParams(0, dp(6), 1f));
+        health.addView(gap(9));
+        health.addView(text("27 / 36", 12, Ui.TXT, true));
+        detail.addView(health);
+        status.addView(detail, stretch());
+        enemy.addView(status);
+        enemy.addView(gap(10));
+        divider(enemy);
+        enemy.addView(gap(7));
+        LinearLayout objective = row();
+        objective.addView(Ui.icon(act, "target", 18, Ui.BLUE));
+        objective.addView(gap(8));
+        LinearLayout request = column();
+        request.addView(text("本场连击达到 4", 13, Ui.TXT, true));
+        request.addView(text("进行中", 12, Ui.MUT, false));
+        objective.addView(request, stretch());
+        TextView sacrifice = centerText("献祭 40 词魂\n造成 45 伤害", 12, Ui.MUT, true);
+        sacrifice.setBackground(Ui.card(12, Ui.BG_PILL, 0, 0));
+        sacrifice.setPadding(dp(9), dp(4), dp(9), dp(4));
+        sacrifice.setMinimumHeight(dp(44));
+        objective.addView(sacrifice);
+        enemy.addView(objective);
+        sample.addView(enemy);
     }
 
     private LinearLayout pips(boolean combo) {
@@ -436,7 +477,7 @@ public class PositionEditorView extends LibraryPage {
             if (i > 0) row.addView(gap(4));
             View dot = new View(act);
             dot.setBackground(Ui.pill(i < (combo ? 2 : 1) ? Ui.BLUE : Ui.LINE, 0));
-            row.addView(dot, lp(dp(combo ? 16 : 7), dp(combo ? 5 : 7)));
+            row.addView(dot, lp(dp(combo ? 12 : 7), dp(combo ? 5 : 7)));
         }
         return row;
     }
