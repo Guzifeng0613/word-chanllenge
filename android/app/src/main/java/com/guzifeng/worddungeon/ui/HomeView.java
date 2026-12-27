@@ -11,10 +11,10 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
-import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -28,12 +28,13 @@ import org.json.JSONObject;
 
 import java.util.Calendar;
 
-/** 首页。角色与今日目标共用一张景观卡，模式选择和底栏独立于学习数据刷新。 */
+/** 首页。今日进度与开始按钮常驻，角色和词书详情按需展示。 */
 public class HomeView extends LinearLayout {
 
     private static final String[] MODES = {"campaign", "endless", "quick"};
     private static final String[] MODE_LABELS = {"远征", "无尽", "快刷"};
     private static final String[] QUICK_LABELS = {"普通", "困难", "地狱"};
+    private static final String[] QUICK_NOTES = {"高频优先", "错词加权", "拼写为主"};
     private static final int[] RING_COLORS = {0xff1377eb, 0xff00a284, 0xffee851f};
     private static final int[] TITLE_COLORS = {Ui.TXT, Ui.CYAN, Ui.GOLD, Ui.PURPLE};
     private static final int[] STREAK_COLORS = {Ui.MUT, Ui.ORANGE, Ui.RED, Ui.PURPLE};
@@ -41,19 +42,23 @@ public class HomeView extends LinearLayout {
 
     private final MainActivity act;
     private final LinearLayout body, overview, actions;
-    private final LinearLayout[] quickTabs = new LinearLayout[QUICK_LABELS.length];
+    private final TextView[] quickTabs = new TextView[QUICK_LABELS.length];
     private final TextView[] goalValues = new TextView[RING_COLORS.length];
+    private final float[] ratios = new float[RING_COLORS.length];
 
-    private LinearLayout header, scene, goals, goalRows, legend, modeCard, config, quickOptions, launch, dock;
-    private TextView name, title, streak, xp, target, goalTitle, review, configName, configDetail;
-    private TextView configDifficulty, launchText, wrongCount, achievementCount, error;
-    private ImageView flame;
-    private View xpFill, reviewRow, examCard;
+    private LinearLayout header, scene, goals, modeCard, config, quickOptions, launch, dock, shortcuts;
+    private TextView goalTitle, review, configName, configDifficulty, launchText, error;
+    private ImageView profileArrow;
+    private View reviewRow;
     private GoalDial dial;
     private ModeTabs tabs;
     private int modeIndex, previousWidth, previousHeight;
     private volatile int requestNumber;
     private boolean ready;
+    private int dueCount, bookTotal;
+    private JSONObject stats;
+    private String examTitle, examHint;
+    private ProgressPanel profile;
 
     public HomeView(Context c) {
         super(c);
@@ -96,7 +101,7 @@ public class HomeView extends LinearLayout {
             int gap = dp(10 - compact * 2) + extra / 24;
             int side = panel < dp(305) ? dp(12) : dp(17);
             int top = dp(7 - compact * 3) + extra / 19;
-            int art = Math.min(dp(109 - compact * 16) + extra * 2 / 5, panel * 3 / 5);
+            int art = Math.min(dp(149 - compact * 18) + extra * 2 / 5, panel * 2 / 3);
             body.setOrientation(split ? HORIZONTAL : VERTICAL);
             body.setPadding(gutter, top, gutter, dp(16 - compact * 6));
             overview.setLayoutParams(new LayoutParams(split ? 0 : -1, -2, split ? 1 : 0));
@@ -104,40 +109,25 @@ public class HomeView extends LinearLayout {
             right.leftMargin = split ? dp(20) : 0;
             right.topMargin = split ? 0 : gap;
             actions.setLayoutParams(right);
-            name.setMinHeight(dp(44 - compact * 5));
             header.setPadding(dp(3), 0, dp(3), gap / 2);
-            scene.setMinimumHeight(Math.max(dp(93), art));
-            int skyInset = dp(10 - compact * 7);
-            scene.setPadding(side, skyInset, 0, skyInset);
-            goals.setPadding(side, gap, side, 0);
-            goalRows.setPadding(0, dp(7 - compact * 3) + extra / 30, 0, gap);
-            for (int i = 0; i < legend.getChildCount(); i++) {
-                legend.getChildAt(i).setMinimumHeight(dp(28 - compact * 4));
-            }
-            reviewRow.setMinimumHeight(dp(48 - compact * 4));
-            int diameter = Math.min(panel / 3, dp(85 - compact * 10) + extra / 11);
+            scene.setMinimumHeight(art);
+            int skyInset = dp(8 - compact * 5);
+            scene.setPadding(0, skyInset, 0, skyInset);
+            int diameter = Math.min(panel * 3 / 8, dp(104 - 14 * compact) + extra / 5);
             dial.setLayoutParams(new LayoutParams(diameter, diameter));
+            goals.setPadding(dp(4), gap + dp(3), dp(4), gap + dp(2));
+            shortcuts.setMinimumHeight(dp(48 - compact * 4));
             modeCard.setPadding(side - dp(2), gap, side - dp(2), gap);
-            int rowHeight = dp(64 - compact * 10) + extra / 13;
+            int rowHeight = dp(58 - compact * 8) + extra / 14;
             config.setMinimumHeight(rowHeight);
-            int cfgInset = dp(7 - compact * 3);
-            config.setPadding(dp(5), cfgInset, dp(2), cfgInset);
             quickOptions.setMinimumHeight(rowHeight);
-            quickOptions.setPadding(0, dp(3), 0, dp(3));
-            launch.setMinimumHeight(dp(50 - compact * 5));
-            int dockInset = dp(5 - compact) + extra / 36;
+            launch.setMinimumHeight(dp(58 - compact * 6) + extra / 32);
+            int dockInset = dp(6 - compact * 2) + extra / 34;
             dock.setPadding(dp(5), dockInset, dp(5), dockInset);
-            float textScale = getResources().getConfiguration().fontScale;
-            // 每项占用图标、间距和至多 4 个汉字。字号放大时仍尽量保持单行底栏。
-            boolean stacked = (panel - dp(10)) / 3 < dp(34 + 47 * textScale);
+            boolean stacked = (panel - dp(10)) / 3 < dp(31 + 43 * getResources().getConfiguration().fontScale);
             for (int i = 0; i < dock.getChildCount(); i++) {
                 LinearLayout item = (LinearLayout) dock.getChildAt(i);
-                item.setMinimumHeight(dp(58 - compact * 10));
                 item.setOrientation(stacked ? VERTICAL : HORIZONTAL);
-                LinearLayout labels = (LinearLayout) item.getChildAt(2);
-                for (int j = 0; j < labels.getChildCount(); j++) {
-                    ((TextView) labels.getChildAt(j)).setGravity(stacked ? Gravity.CENTER : Gravity.START);
-                }
             }
             ((LayoutParams) dock.getLayoutParams()).topMargin = gap + dp(3 - compact * 3);
         }
@@ -146,18 +136,30 @@ public class HomeView extends LinearLayout {
 
     private void buildProfile() {
         header = row();
-        name = text("单词地下城", 26, Ui.TXT, true);
+        TextView name = text("单词地下城", 26, Ui.TXT, true);
         name.setGravity(Gravity.CENTER_VERTICAL);
         header.addView(name, share());
-        LinearLayout days = row();
-        days.setBackground(Ui.glass(18));
-        days.setPadding(dp(10), dp(7), dp(11), dp(7));
-        flame = Ui.icon(act, "flame", 17, Ui.ORANGE);
-        days.addView(flame);
-        days.addView(spacer(5));
-        streak = text("连续 — 天", 12.5f, Ui.MUT, true);
-        days.addView(streak);
-        header.addView(days);
+        LinearLayout more = row();
+        more.setMinimumHeight(dp(44));
+        more.setBackground(Ui.glass(22));
+        more.setPadding(dp(11), 0, dp(10), 0);
+        more.addView(Ui.icon(act, "user", 17, Ui.CYAN));
+        more.addView(spacer(5));
+        more.addView(text("我的进度", 13, Ui.TXT, true));
+        more.addView(spacer(3));
+        profileArrow = Ui.icon(act, "chevron", 14, Ui.MUT);
+        profileArrow.setRotation(90);
+        more.addView(profileArrow);
+        Ui.pressable(more);
+        more.setOnClickListener(v -> {
+            if (stats == null) {
+                TopToast.info(act, "正在读取学习进度");
+                return;
+            }
+            if (profile == null) profile = new ProgressPanel();
+            profile.open();
+        });
+        header.addView(more);
         overview.addView(header);
 
         error = text("", 13, Ui.RED, false);
@@ -172,71 +174,73 @@ public class HomeView extends LinearLayout {
         overview.addView(card);
         scene = row();
         scene.setBackground(new CastleScene());
-        LinearLayout identity = column();
-        title = text("词灵使", 20, Ui.TXT, true);
-        identity.addView(title);
-        identity.addView(spacer(9));
-        View[] bar = Ui.bar(act, 0, Ui.BLUE, 0xff41a6ff, 6);
-        bar[0].setBackground(Ui.pill(0xffd0e2f6, 0));
-        xpFill = bar[1];
-        identity.addView(bar[0]);
-        identity.addView(spacer(5));
-        xp = text("— / — XP", 13, Ui.CYAN, true);
-        identity.addView(xp);
-        target = text("目标正确率 85%", 12, Ui.MUT, false);
-        target.setPadding(0, dp(3), 0, 0);
-        identity.addView(target);
+        LinearLayout today = column();
+        today.setGravity(Gravity.CENTER);
+        goalTitle = text("今日进度", 17, Ui.TXT, true);
+        goalTitle.setGravity(Gravity.CENTER);
+        today.addView(goalTitle);
+        today.addView(spacer(5));
+        dial = new GoalDial(act, null, RING_COLORS);
+        today.addView(dial);
         scene.setWeightSum(1f);
-        scene.addView(identity, new LayoutParams(0, -2, .45f));
+        scene.addView(today, new LayoutParams(0, -2, .46f));
         card.addView(scene);
 
-        goals = column();
-        LinearLayout heading = row();
-        goalTitle = text("今日目标", 16, Ui.TXT, true);
-        heading.addView(goalTitle, share());
-        heading.addView(Ui.icon(act, "chart", 16, Ui.BLUE));
-        heading.addView(spacer(5));
-        heading.addView(text("学习统计", 13, Ui.CYAN, false));
-        heading.addView(spacer(2));
-        heading.addView(Ui.icon(act, "chevron", 14, Ui.CYAN));
-        goals.addView(heading);
-        goalRows = row();
-        dial = new GoalDial(act, null, RING_COLORS);
-        goalRows.addView(dial);
-        legend = column();
+        goals = row();
         String[] labels = {"答题", "新学", "对局"};
         for (int i = 0; i < labels.length; i++) {
-            LinearLayout line = row();
+            LinearLayout metric = column();
+            LinearLayout label = row();
+            label.setGravity(Gravity.CENTER);
             View dot = new View(act);
             dot.setBackground(Ui.pill(RING_COLORS[i], 0));
-            line.addView(dot, new LayoutParams(dp(8), dp(8)));
-            line.addView(spacer(8));
-            line.addView(text(labels[i], 13.5f, Ui.TXT, false), share());
-            goalValues[i] = text("—", 16, Ui.TXT, true);
-            line.addView(goalValues[i]);
-            legend.addView(line);
+            label.addView(dot, dp(7), dp(7));
+            label.addView(spacer(6));
+            label.addView(text(labels[i], 13, Ui.MUT, false));
+            metric.addView(label);
+            metric.addView(spacer(3));
+            goalValues[i] = text("—", 19, Ui.TXT, true);
+            goalValues[i].setGravity(Gravity.CENTER);
+            metric.addView(goalValues[i]);
+            goals.addView(metric, share());
         }
-        LayoutParams legendParams = share();
-        legendParams.leftMargin = dp(22);
-        goalRows.addView(legend, legendParams);
-        goals.addView(goalRows);
         Ui.pressable(goals);
         goals.setOnClickListener(v -> open(MainActivity.Screen.STATS));
         card.addView(goals);
+        divider(card);
 
-        LinearLayout footer = row();
-        footer.setPadding(dp(16), dp(7), dp(14), dp(7));
-        footer.setBackground(Ui.card(0, 0x155abbff, 0, 0));
-        footer.addView(Ui.icon(act, "clock", 17, Ui.CYAN));
-        footer.addView(spacer(8));
-        review = text("正在读取复习进度…", 13, Ui.CYAN, false);
-        footer.addView(review, share());
-        footer.addView(spacer(6));
-        footer.addView(Ui.icon(act, "chevron", 16, Ui.CYAN));
-        reviewRow = footer;
-        Ui.pressable(footer);
-        footer.setEnabled(false);
-        card.addView(footer);
+        shortcuts = row();
+        LinearLayout reviewAction = row();
+        reviewAction.setGravity(Gravity.CENTER);
+        reviewAction.setMinimumHeight(dp(44));
+        reviewAction.addView(Ui.icon(act, "clock", 17, Ui.CYAN));
+        reviewAction.addView(spacer(6));
+        review = text("今日复习", 13, Ui.CYAN, false);
+        reviewAction.addView(review);
+        Ui.pressable(reviewAction);
+        reviewAction.setEnabled(false);
+        reviewAction.setOnClickListener(v -> open(dueCount > 0
+                ? MainActivity.Screen.WRONGBOOK : MainActivity.Screen.BATTLE));
+        reviewRow = reviewAction;
+        shortcuts.addView(reviewAction, share());
+        LinearLayout report = row();
+        report.setGravity(Gravity.CENTER);
+        report.setMinimumHeight(dp(44));
+        report.addView(Ui.icon(act, "chart", 17, Ui.CYAN));
+        report.addView(spacer(6));
+        report.addView(text("学习统计", 13, Ui.CYAN, false));
+        Ui.pressable(report);
+        report.setOnClickListener(v -> open(MainActivity.Screen.STATS));
+        shortcuts.addView(report, share());
+        card.addView(shortcuts);
+    }
+
+    private void divider(LinearLayout parent) {
+        View line = new View(act);
+        line.setBackgroundColor(Ui.LINE);
+        LayoutParams params = new LayoutParams(-1, 1);
+        params.leftMargin = params.rightMargin = dp(17);
+        parent.addView(line, params);
     }
 
     private void buildLauncher() {
@@ -260,8 +264,8 @@ public class HomeView extends LinearLayout {
                 View content = modeIndex == 2 ? quickOptions : config;
                 if (Ui.motion(act)) {
                     content.animate().cancel();
-                    content.setAlpha(.52f);
-                    content.animate().alpha(1f).setDuration(175).start();
+                    content.setAlpha(.7f);
+                    content.animate().alpha(1f).setDuration(135).setInterpolator(Ui.EASE).start();
                 }
             });
             tabs.addView(tab, share());
@@ -273,13 +277,9 @@ public class HomeView extends LinearLayout {
         config = row();
         config.addView(Ui.icon(act, "book", 21, Ui.CYAN));
         config.addView(spacer(10));
-        LinearLayout book = column();
+        config.setPadding(dp(5), 0, dp(2), 0);
         configName = text("正在读取词书…", 15, Ui.TXT, true);
-        configDetail = text("—", 12, Ui.MUT, false);
-        configDetail.setPadding(0, dp(3), 0, 0);
-        book.addView(configName);
-        book.addView(configDetail);
-        config.addView(book, share());
+        config.addView(configName, share());
         configDifficulty = text(difficultyName(), 13, Ui.MUT, false);
         config.addView(configDifficulty);
         config.addView(spacer(4));
@@ -289,23 +289,20 @@ public class HomeView extends LinearLayout {
         options.addView(config, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
 
         quickOptions = row();
-        String[] subtitles = {"高频优先", "错词加权", "拼写为主"};
         for (int i = 0; i < QUICK_LABELS.length; i++) {
             int index = i;
-            LinearLayout level = column();
-            level.setMinimumHeight(dp(48));
+            TextView level = text(QUICK_LABELS[i], 14, Ui.TXT, true);
+            level.setMinHeight(dp(44));
             level.setGravity(Gravity.CENTER);
-            TextView label = text(QUICK_LABELS[i], 14, Ui.TXT, true);
-            TextView subtitle = text(subtitles[i], 11.5f, Ui.MUT, false);
-            label.setGravity(Gravity.CENTER);
-            subtitle.setGravity(Gravity.CENTER);
-            level.addView(label);
-            level.addView(subtitle);
+            android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+            states.addState(new int[]{android.R.attr.state_selected}, Ui.card(12, Ui.CARD2, 0, 0));
+            level.setBackground(states);
             Ui.pressable(level);
             level.setOnClickListener(v -> {
+                if (level.isSelected()) return;
                 act.quickLevel = GameConfig.QUICK_LEVELS[index];
-                act.savePrefs();
                 updateQuickLevel();
+                act.savePrefs();
             });
             quickOptions.addView(level, share());
             quickTabs[i] = level;
@@ -315,10 +312,11 @@ public class HomeView extends LinearLayout {
 
         launch = row();
         launch.setGravity(Gravity.CENTER);
-        launch.setBackground(Ui.card(15, Ui.BLUE, 0, 0));
+        launch.setBackground(Ui.gradient(17, 0xff0970e3, 0xff005fcf, 90));
+        launch.setElevation(dp(2));
         launch.addView(Ui.icon(act, "play", 18, Ui.WHITE));
         launch.addView(spacer(7));
-        launchText = text("", 17, Ui.WHITE, true);
+        launchText = text("", 18, Ui.WHITE, true);
         launch.addView(launchText);
         Ui.pressable(launch);
         launch.setOnClickListener(v -> open(MainActivity.Screen.BATTLE));
@@ -332,31 +330,26 @@ public class HomeView extends LinearLayout {
         dock = row();
         dock.setBackground(Ui.glass(26));
         dock.setElevation(dp(3));
-        wrongCount = destination("book", "错词本", "—", Ui.BLUE, MainActivity.Screen.WRONGBOOK);
-        achievementCount = destination("trophy", "成就", "—", Ui.GOLD, MainActivity.Screen.ACHIEVEMENTS);
-        destination("settings", "设置", "学习偏好", Ui.MUT, MainActivity.Screen.SETTINGS);
+        destination("book", "错词本", MainActivity.Screen.WRONGBOOK);
+        destination("trophy", "成就", MainActivity.Screen.ACHIEVEMENTS);
+        destination("settings", "设置", MainActivity.Screen.SETTINGS);
         actions.addView(dock);
     }
 
-    private TextView destination(String icon, String title, String hint, int color, MainActivity.Screen screen) {
+    private void destination(String icon, String title, MainActivity.Screen screen) {
         LinearLayout item = row();
         item.setGravity(Gravity.CENTER);
-        item.addView(Ui.icon(act, icon, 22, color));
+        item.setMinimumHeight(dp(44));
+        item.addView(Ui.icon(act, icon, 21, Ui.MUT));
         item.addView(spacer(7));
-        LinearLayout labels = column();
-        labels.addView(text(title, 14, Ui.TXT, true));
-        TextView detail = text(hint, 11.5f, Ui.MUT, false);
-        detail.setPadding(0, dp(2), 0, 0);
-        labels.addView(detail);
-        item.addView(labels, new LayoutParams(-2, -2));
+        item.addView(text(title, 14, Ui.TXT, true));
         Ui.pressable(item);
         item.setOnClickListener(v -> open(screen));
         dock.addView(item, share());
-        return detail;
     }
 
     private void open(MainActivity.Screen screen) {
-        if (!ready) {
+        if (!ready && screen != MainActivity.Screen.SETTINGS) {
             TopToast.info(act, "词库尚未就绪");
             return;
         }
@@ -370,7 +363,6 @@ public class HomeView extends LinearLayout {
         config.setVisibility(quick ? INVISIBLE : VISIBLE);
         quickOptions.setVisibility(quick ? VISIBLE : INVISIBLE);
         if (quick) updateQuickLevel();
-        updateBook();
         launch.setEnabled(ready);
         launch.setAlpha(ready ? 1 : .62f);
         launchText.setText(ready ? "开始" + MODE_LABELS[modeIndex] : "正在加载词库…");
@@ -379,10 +371,10 @@ public class HomeView extends LinearLayout {
     private void updateQuickLevel() {
         for (int i = 0; i < quickTabs.length; i++) {
             boolean selected = GameConfig.QUICK_LEVELS[i].equals(act.quickLevel);
-            LinearLayout item = quickTabs[i];
+            TextView item = quickTabs[i];
+            if (item.isSelected() == selected) continue;
             item.setSelected(selected);
-            item.setBackground(selected ? Ui.card(12, Ui.CARD2, 0, 0) : null);
-            ((TextView) item.getChildAt(0)).setTextColor(selected ? Ui.CYAN : Ui.TXT);
+            item.setTextColor(selected ? Ui.CYAN : Ui.TXT);
         }
     }
 
@@ -402,9 +394,7 @@ public class HomeView extends LinearLayout {
             }
         }
         configName.setText(name);
-        String desc = modeIndex == 1 ? (act.lastBest > 0 ? "最高第 " + act.lastBest + " 层" : "无限下潜")
-                : GameConfig.LAYER_COUNT + " 层远征";
-        configDetail.setText(total + " 词  ·  " + desc);
+        bookTotal = total;
     }
 
     private String difficultyName() {
@@ -455,28 +445,28 @@ public class HomeView extends LinearLayout {
             showWarning("词书加载失败：" + e.getMessage());
         }
         updateMode();
+        updateBook();
         String book = act.book;
         SharedPreferences prefs = act.getSharedPreferences("wd_ui", Context.MODE_PRIVATE);
         Calendar exam = prefs.getBoolean("exam_on", false)
                 ? SettingsView.examCalendar(prefs.getString("exam_date", "")) : null;
-        if (examCard != null) {
-            overview.removeView(examCard);
-            examCard = null;
-        }
 
         App.DATA.execute(() -> {
             if (request != requestNumber) return;
             try {
-                JSONObject stats = router.dispatch("/stats/daily", "GET", null);
+                JSONObject result = router.dispatch("/stats/daily", "GET", null);
                 if (request != requestNumber) return;
-                JSONObject daily = stats.optJSONObject("daily");
+                JSONObject daily = result.optJSONObject("daily");
                 long days = exam == null ? 0 : daysToExam(exam);
                 String hint = exam == null ? "" : roundHint(router, book, daily, days);
                 act.main().post(() -> {
                     if (request != requestNumber || act.screen() != MainActivity.Screen.HOME) return;
-                    bindStats(stats);
-                    bindReview(stats);
-                    if (exam != null) addExam(days, hint);
+                    stats = result;
+                    examTitle = exam == null ? null : days > 0 ? "距考试还有 " + days + " 天"
+                            : days == 0 ? "今天考试，祝你顺利" : "考试已结束 " + (-days) + " 天";
+                    examHint = hint;
+                    bindStats();
+                    if (profile != null && profile.isOpen()) profile.bind();
                 });
             } catch (Exception e) {
                 act.main().post(() -> {
@@ -488,42 +478,23 @@ public class HomeView extends LinearLayout {
         });
     }
 
-    private void bindStats(JSONObject stats) {
-        int level = stats.optInt("level", 1);
-        int experience = stats.optInt("xp", 0);
-        int needed = Math.max(1, stats.optInt("xp_needed", 120));
-        int days = stats.optInt("streak", 0);
-        int stage = GameConfig.titleStage(level);
-        int spark = GameConfig.sparkStage(days);
-        title.setText(withDetail(GameConfig.TITLE_NAMES[stage], "  Lv." + level, Ui.CYAN));
-        title.setTextColor(TITLE_COLORS[stage]);
-        streak.setText("连续 " + days + " 天");
-        streak.setTextColor(STREAK_COLORS[spark]);
-        flame.setColorFilter(days == 0 ? Ui.ORANGE : STREAK_COLORS[spark]);
-        xp.setText(experience + " / " + needed + " XP");
-        target.setText("目标正确率 " + Math.round(stats.optDouble("target_rate", .85) * 100) + "%");
-        LayoutParams bar = (LayoutParams) xpFill.getLayoutParams();
-        bar.weight = clamp(experience / (float) needed);
-        xpFill.setLayoutParams(bar);
-
+    private void bindStats() {
         act.lastBest = stats.optInt("endless_best", 0);
         act.souls = stats.optInt("souls", act.souls);
-        updateBook();
-        JSONArray ach = stats.optJSONArray("ach");
-        achievementCount.setText((ach == null ? 0 : ach.length()) + " / " + AchievementsView.ACH_DEFS.length);
-        wrongCount.setText(stats.optInt("wrong_total") + " 词");
+        dueCount = stats.optInt("due_learning") + stats.optInt("due_graduated");
+        review.setText(dueCount > 0 ? "复习 " + dueCount + " 词" : "学新词");
+        reviewRow.setEnabled(true);
+        reviewRow.setVisibility(VISIBLE);
         JSONObject daily = stats.optJSONObject("daily");
         goals.setVisibility(daily == null ? GONE : VISIBLE);
         if (daily == null) return;
-        float[] ratios = {
-                showGoal(0, daily.optInt("questions"), daily.optInt("questions_goal", 40)),
-                showGoal(1, daily.optInt("new_words"), daily.optInt("new_words_goal", 15)),
-                showGoal(2, daily.optInt("run"), daily.optInt("run_goal", 1))
-        };
+        ratios[0] = showGoal(0, daily.optInt("questions"), daily.optInt("questions_goal", 40));
+        ratios[1] = showGoal(1, daily.optInt("new_words"), daily.optInt("new_words_goal", 15));
+        ratios[2] = showGoal(2, daily.optInt("run"), daily.optInt("run_goal", 1));
         dial.setProgress(ratios);
         int value = Math.round((ratios[0] + ratios[1] + ratios[2]) * 100 / 3f);
         boolean done = ratios[0] == 1 && ratios[1] == 1 && ratios[2] == 1;
-        goalTitle.setText(done ? "今日目标已完成" : "今日目标");
+        goalTitle.setText(done ? "今日达标" : "今日进度");
         goalTitle.setTextColor(done ? Ui.GREEN : Ui.TXT);
         dial.setPercent(done ? 100 : Math.min(value, 99));
     }
@@ -532,7 +503,6 @@ public class HomeView extends LinearLayout {
         goal = Math.max(1, goal);
         TextView value = goalValues[index];
         value.setText(withDetail(String.valueOf(current), " / " + goal, Ui.MUT));
-        value.setTextColor(current > goal ? Ui.GOLD : current == goal ? Ui.GREEN : Ui.TXT);
         return clamp(current / (float) goal);
     }
 
@@ -543,45 +513,141 @@ public class HomeView extends LinearLayout {
         return s;
     }
 
-    private void bindReview(JSONObject due) {
-        reviewRow.setVisibility(VISIBLE);
-        int count = due.optInt("due_learning") + due.optInt("due_graduated");
-        int quota = due.optInt("review_quota");
-        int done = due.optInt("review_done");
-        if (count == 0) {
-            review.setText("暂无到期复习，去学新词");
-        } else if (quota > 0 && done >= quota) {
-            review.setText("今日已复习 " + quota + " 词，剩余 " + count + " 词顺延至明日");
-        } else {
-            String progress = quota > 0 ? done + "/" + quota : String.valueOf(done);
-            boolean narrow = getResources().getConfiguration().screenWidthDp
-                    < 320 * getResources().getConfiguration().fontScale;
-            review.setText((narrow ? "复习 " : "今日复习 ") + progress + " · 到期 " + count + " 词"
-                    + (count > REVIEW_HEAVY_THRESHOLD ? "，可分批" : ""));
-        }
-        reviewRow.setEnabled(true);
-        reviewRow.setOnClickListener(v -> open(count > 0 ? MainActivity.Screen.WRONGBOOK : MainActivity.Screen.BATTLE));
-    }
+    /** 次要数据按需展开，不改变首页主操作的位置。点空白处或返回键即可收起。 */
+    private final class ProgressPanel {
+        private final LinearLayout box = column();
+        private final ScrollView scroll = new ScrollView(act);
+        private final PopupWindow window = new PopupWindow(scroll, 0, -2, true);
+        private final TextView title, streak, experience, goal, book, mode, quota, reviewDetail;
+        private final TextView collection, countdown, hint;
+        private final ImageView flame;
+        private final View xpFill;
 
-    private void addExam(long days, String hint) {
-        LinearLayout card = row();
-        card.setBackground(Ui.glass(17));
-        card.setPadding(dp(15), dp(12), dp(15), dp(12));
-        card.addView(Ui.icon(act, "calendar", 22, Ui.CYAN));
-        card.addView(spacer(11));
-        LinearLayout copy = column();
-        String label = days > 0 ? "距考试还有 " + days + " 天"
-                : days == 0 ? "今天考试，祝你顺利" : "考试已结束 " + (-days) + " 天";
-        copy.addView(text(label, 15, days == 0 ? Ui.GREEN : Ui.TXT, true));
-        if (!hint.isEmpty()) {
-            copy.addView(spacer(4));
-            copy.addView(text(hint, 12, Ui.MUT, false));
+        ProgressPanel() {
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.addView(box);
+            box.setPadding(dp(18), dp(16), dp(18), dp(16));
+            LinearLayout identity = row();
+            title = text("", 18, Ui.TXT, true);
+            identity.addView(title, share());
+            flame = Ui.icon(act, "flame", 17, Ui.ORANGE);
+            identity.addView(flame);
+            identity.addView(spacer(5));
+            streak = text("", 13, Ui.MUT, true);
+            identity.addView(streak);
+            box.addView(identity);
+            box.addView(spacer(10));
+            View[] bar = Ui.bar(act, 0, Ui.BLUE, 0xff41a6ff, 6);
+            xpFill = bar[1];
+            box.addView(bar[0]);
+            box.addView(spacer(6));
+            LinearLayout numbers = row();
+            experience = text("", 13, Ui.CYAN, true);
+            goal = text("", 12, Ui.MUT, false);
+            numbers.addView(experience, share());
+            numbers.addView(goal);
+            box.addView(numbers);
+            book = line("book");
+            mode = detail();
+            quota = line("clock");
+            reviewDetail = detail();
+            collection = line("trophy");
+            countdown = line("calendar");
+            hint = detail();
+            window.setAnimationStyle(0);
+            window.setElevation(dp(10));
+            window.setBackgroundDrawable(Ui.card(22, 0xfffafdff, 0, 0));
+            window.setOutsideTouchable(true);
+            window.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+            window.setOnDismissListener(() -> profileArrow.setRotation(90));
         }
-        card.addView(copy, share());
-        LayoutParams params = new LayoutParams(-1, -2);
-        params.topMargin = dp(10);
-        overview.addView(card, params);
-        examCard = card;
+
+        private TextView line(String icon) {
+            LinearLayout row = row();
+            row.setPadding(0, dp(15), 0, 0);
+            row.addView(Ui.icon(act, icon, 18, Ui.CYAN));
+            row.addView(spacer(9));
+            TextView value = text("", 14, Ui.TXT, true);
+            row.addView(value, share());
+            box.addView(row);
+            return value;
+        }
+
+        private TextView detail() {
+            TextView label = text("", 12.5f, Ui.MUT, false);
+            label.setPadding(dp(27), dp(4), 0, 0);
+            box.addView(label);
+            return label;
+        }
+
+        boolean isOpen() { return window.isShowing(); }
+
+        void open() {
+            if (isOpen()) {
+                window.dismiss();
+                return;
+            }
+            bind();
+            scroll.scrollTo(0, 0);
+            window.setWidth(header.getWidth());
+            window.showAsDropDown(header, 0, dp(2));
+            profileArrow.setRotation(-90);
+            scroll.animate().cancel();
+            if (Ui.motion(act)) {
+                scroll.setAlpha(.72f);
+                scroll.setTranslationY(-dp(5));
+                scroll.animate().alpha(1).translationY(0).setDuration(145).setInterpolator(Ui.EASE).start();
+            } else {
+                scroll.setAlpha(1);
+                scroll.setTranslationY(0);
+            }
+        }
+
+        void bind() {
+            int level = stats.optInt("level", 1);
+            int xp = stats.optInt("xp", 0);
+            int needed = Math.max(1, stats.optInt("xp_needed", 120));
+            int days = stats.optInt("streak", 0);
+            int stage = GameConfig.titleStage(level);
+            int spark = GameConfig.sparkStage(days);
+            title.setText(withDetail(GameConfig.TITLE_NAMES[stage], "  Lv." + level, Ui.CYAN));
+            title.setTextColor(TITLE_COLORS[stage]);
+            streak.setText("连续 " + days + " 天");
+            streak.setTextColor(STREAK_COLORS[spark]);
+            flame.setColorFilter(days == 0 ? Ui.ORANGE : STREAK_COLORS[spark]);
+            experience.setText(xp + " / " + needed + " XP");
+            goal.setText("目标正确率 " + Math.round(stats.optDouble("target_rate", .85) * 100) + "%");
+            LayoutParams bar = (LayoutParams) xpFill.getLayoutParams();
+            bar.weight = clamp(xp / (float) needed);
+            xpFill.setLayoutParams(bar);
+            book.setText(configName.getText() + "  ·  " + bookTotal + " 词");
+            if (modeIndex == 2) {
+                for (int i = 0; i < QUICK_LABELS.length; i++) {
+                    if (quickTabs[i].isSelected()) mode.setText("快刷" + QUICK_LABELS[i] + "档  ·  " + QUICK_NOTES[i]);
+                }
+            } else {
+                String desc = modeIndex == 1 ? (act.lastBest > 0 ? "无尽最高第 " + act.lastBest + " 层" : "无尽挑战")
+                        : GameConfig.LAYER_COUNT + " 层远征";
+                mode.setText(desc + "  ·  " + difficultyName());
+            }
+            int limit = stats.optInt("review_quota");
+            int done = stats.optInt("review_done");
+            quota.setText("今日复习  " + done + (limit > 0 ? " / " + limit : "") + " 词");
+            if (dueCount == 0) {
+                reviewDetail.setText("暂无到期词");
+            } else if (limit > 0 && done >= limit) {
+                reviewDetail.setText("已达今日配额，剩余 " + dueCount + " 词顺延至明日");
+            } else {
+                reviewDetail.setText("到期 " + dueCount + " 词" + (dueCount > REVIEW_HEAVY_THRESHOLD ? "，可分批复习" : ""));
+            }
+            JSONArray ach = stats.optJSONArray("ach");
+            collection.setText("错词 " + stats.optInt("wrong_total") + " 个  ·  成就 "
+                    + (ach == null ? 0 : ach.length()) + " / " + AchievementsView.ACH_DEFS.length);
+            ((View) countdown.getParent()).setVisibility(examTitle == null ? GONE : VISIBLE);
+            countdown.setText(examTitle);
+            hint.setVisibility(examHint == null || examHint.isEmpty() ? GONE : VISIBLE);
+            hint.setText(examHint);
+        }
     }
 
     private static long daysToExam(Calendar exam) {
@@ -611,7 +677,13 @@ public class HomeView extends LinearLayout {
         }
     }
 
+    @Override protected void onSizeChanged(int w, int h, int oldWidth, int oldHeight) {
+        super.onSizeChanged(w, h, oldWidth, oldHeight);
+        if (profile != null) profile.window.dismiss();
+    }
+
     @Override protected void onDetachedFromWindow() {
+        if (profile != null) profile.window.dismiss();
         requestNumber++;
         super.onDetachedFromWindow();
     }
@@ -641,8 +713,9 @@ public class HomeView extends LinearLayout {
     /** 选中底片的位置与真实子项宽度绑定，快速来回点按会从当前位置继续。 */
     private static final class ModeTabs extends LinearLayout {
         private final GradientDrawable knob = Ui.segment(true);
-        private float position;
-        private ValueAnimator animator;
+        private float position, from;
+        private int selected = -1;
+        private final ValueAnimator animator = ValueAnimator.ofFloat(0, 1);
 
         ModeTabs(Context context) {
             super(context);
@@ -651,28 +724,31 @@ public class HomeView extends LinearLayout {
             setBackground(Ui.card(15, Ui.BG_PILL, 0, 0));
             int inset = Ui.dp(context, 3);
             setPadding(inset, inset, inset, inset);
+            animator.setDuration(155);
+            animator.setInterpolator(Ui.EASE);
+            animator.addUpdateListener(a -> {
+                position = from + (selected - from) * a.getAnimatedFraction();
+                invalidate();
+            });
         }
 
         void select(int index) {
+            if (index == selected) return;
             for (int i = 0; i < getChildCount(); i++) {
+                if (selected != -1 && i != selected && i != index) continue;
                 LinearLayout item = (LinearLayout) getChildAt(i);
                 item.setSelected(i == index);
                 ((ImageView) item.getChildAt(0)).setColorFilter(i == index ? Ui.BLUE : Ui.MUT);
                 ((TextView) item.getChildAt(2)).setTextColor(i == index ? Ui.CYAN : Ui.MUT);
             }
-            if (animator != null) animator.cancel();
+            animator.cancel();
+            selected = index;
             if (position == index || !isLaidOut() || !Ui.motion(getContext())) {
                 position = index;
                 invalidate();
                 return;
             }
-            animator = ValueAnimator.ofFloat(position, index);
-            animator.setDuration(235);
-            animator.setInterpolator(new PathInterpolator(.23f, .85f, .22f, 1));
-            animator.addUpdateListener(a -> {
-                position = (float) a.getAnimatedValue();
-                invalidate();
-            });
+            from = position;
             animator.start();
         }
 
@@ -689,7 +765,7 @@ public class HomeView extends LinearLayout {
         }
 
         @Override protected void onDetachedFromWindow() {
-            if (animator != null) animator.end();
+            if (animator.isStarted()) animator.end();
             super.onDetachedFromWindow();
         }
     }

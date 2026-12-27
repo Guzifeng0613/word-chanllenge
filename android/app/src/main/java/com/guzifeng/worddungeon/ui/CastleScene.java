@@ -20,14 +20,14 @@ final class CastleScene extends Drawable {
             new int[]{0xff91c7ff, 0xffbce6ff, 0xfffaead7}, null, Shader.TileMode.CLAMP);
     private final Shader mist = new LinearGradient(74, 0, 202, 0,
             new int[]{0xffeff8ff, 0xddeff8ff, 0x00eff8ff},
-            new float[]{0f, .38f, 1f}, Shader.TileMode.CLAMP);
+            new float[]{0f, .5f, 1f}, Shader.TileMode.CLAMP);
     private final Shader slope = new LinearGradient(0, 92, 0, 153,
             0xff489d9e, 0xff2c568e, Shader.TileMode.CLAMP);
 
     @Override public void draw(Canvas c) {
         if (getBounds().isEmpty()) return;
         float w = getBounds().width(), h = getBounds().height();
-        float scale = Math.min(w / 340f, h / 144f);
+        float scale = Math.min(w / 316f, h / 149f);
         float left = 340 - w / scale, top = 144 - h / scale;
         c.save();
         c.translate(getBounds().right, getBounds().bottom);
