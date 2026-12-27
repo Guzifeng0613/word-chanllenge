@@ -1,236 +1,226 @@
 package com.guzifeng.worddungeon.ui;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
-import com.guzifeng.worddungeon.MainActivity;
 import com.guzifeng.worddungeon.core.CardCatalog;
 
 import org.json.JSONObject;
 
-/**
- * V12.9 词魂祭坛（元成长页）：精华余额 + 6 项永久祝福升级。
- * 数据存 meta.essence / meta.altar；升级走 /altar/upgrade，每局自动生效。
- */
-public class AltarView extends LinearLayout {
+import java.util.Locale;
 
-    private final MainActivity act;
-    private LinearLayout listHost;
-    private TextView essenceNum;
-
-    // 祭坛展示元数据：{id, 图标, 名称, 每级效果单位描述}
-    private static final String[][] META = {
-            {"edge",   "⚔️", "词锋", "基础伤害 +"},
-            {"vigor",  "❤️", "体魄", "最大生命 +"},
-            {"magnet", "🧲", "引力", "开局战魂 +"},
-            {"seer",   "👁️", "先知", "首节点翻牌 +"},
-            {"revive", "♾️", "复苏", "每局免死复活 "},
-            {"greed",  "🪙", "贪婪", "战魂产出 +"},
+/** 词魂祭坛。价格、余额和升级结果均由本地路由提供。 */
+public class AltarView extends LibraryPage {
+    private static final String[][] ITEMS = {
+            {"edge", "sword", "词锋", "基础伤害"},
+            {"vigor", "heart", "体魄", "最大生命"},
+            {"magnet", "target", "引力", "开局词魂"},
+            {"seer", "layers", "先知", "首节点翻牌"},
+            {"revive", "infinity", "复苏", "每局免死"},
+            {"greed", "spark", "贪婪", "词魂产出"}
     };
+    private static final int[] TINTS = {Ui.BLUE, Ui.RED, Ui.TEAL, Ui.PURPLE, Ui.GREEN, Ui.ORANGE};
+    private final Perk[] perks = new Perk[ITEMS.length];
+    private final TextView balance, error;
+    private boolean pending;
+    private int essence;
 
     public AltarView(Context c) {
-        super(c);
-        act = (MainActivity) c;
-        setOrientation(VERTICAL);
-
-        ScrollView sv = new ScrollView(c);
-        sv.setFillViewport(true);
-        LinearLayout body = new LinearLayout(c);
-        body.setOrientation(VERTICAL);
-        body.setPadding(dp(16), dp(14), dp(16), dp(22));
-        sv.addView(body);
-        addView(sv, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        // 顶栏
-        LinearLayout top = new LinearLayout(c);
-        top.setOrientation(HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = Ui.text(c, "‹", 26, Ui.TXT, true);
-        back.setGravity(Gravity.CENTER);
-        back.setPadding(dp(4), 0, dp(10), 0);
-        back.setClickable(true);
-        back.setOnClickListener(v -> act.show(MainActivity.Screen.HOME));
-        top.addView(back);
-        TextView title = Ui.text(c, "词魂祭坛", 19, Ui.TXT, true);
-        top.addView(title, lp(0, -2, 1f));
-        body.addView(top);
-        body.addView(spacer(12));
-
-        // 精华余额巨卡
-        LinearLayout essenceCard = new LinearLayout(c);
-        essenceCard.setOrientation(VERTICAL);
-        essenceCard.setGravity(Gravity.CENTER);
-        essenceCard.setPadding(dp(16), dp(18), dp(16), dp(18));
-        essenceCard.setBackground(Ui.card(16, Ui.CARD, 1, Ui.GOLD));
-        TextView eLab = Ui.text(c, "✦ 精华", 13, Ui.GOLD, true);
-        essenceCard.addView(eLab);
-        essenceNum = Ui.text(c, "0", 34, Ui.GOLD, true);
-        essenceNum.setGravity(Gravity.CENTER);
-        essenceCard.addView(essenceNum);
-        TextView eHint = Ui.text(c, "局内战魂局末凝为精华，用于兑换永久祝福", 10.5f, Ui.MUT, false);
-        eHint.setGravity(Gravity.CENTER);
-        eHint.setPadding(0, dp(6), 0, 0);
-        essenceCard.addView(eHint);
-        body.addView(essenceCard);
-        body.addView(spacer(14));
-
-        listHost = new LinearLayout(c);
-        listHost.setOrientation(VERTICAL);
-        body.addView(listHost);
+        super(c, "词魂祭坛");
+        LinearLayout body = column();
+        LinearLayout hero = group(body);
+        LinearLayout main = row();
+        LinearLayout left = column();
+        left.setPadding(dp(4), dp(2), 0, 0);
+        left.addView(text("可用精华", 14, Ui.MUT, true));
+        balance = text("—", 36, Ui.TXT, true);
+        left.addView(balance);
+        TextView note = text("每局结束时，词魂会凝成精华。", 12.5f, Ui.MUT, false);
+        left.addView(note);
+        main.addView(left, stretch());
+        main.addView(new Crystal(c), lp(dp(94), dp(98)));
+        hero.addView(main);
+        error = action("数据加载失败，点此重试", false, this::refresh);
+        error.setVisibility(GONE);
+        body.addView(error);
+        TextView title = text("永久祝福", 17, Ui.TXT, true);
+        title.setPadding(dp(3), dp(20), 0, 0);
+        body.addView(title);
+        TextView help = text("升级后每局自动生效，清空学习进度也会保留。", 12.5f, Ui.MUT, false);
+        help.setPadding(dp(3), dp(5), 0, 0);
+        body.addView(help);
+        LinearLayout list = group(body);
+        list.setPadding(dp(13), dp(2), dp(13), dp(2));
+        for (int i = 0; i < ITEMS.length; i++) {
+            if (i > 0) divider(list);
+            perks[i] = new Perk(i);
+            list.addView(perks[i]);
+        }
+        addView(scroll(body), fill());
     }
 
-    /** 重建 6 张祭坛卡（数据以 /stats/daily 为准，主线程渲染）。 */
     public void refresh() {
-        if (act.router() == null) return;
-        act.main().post(() -> {
-            int essence = 0;
-            JSONObject altar = null;
-            try {
-                JSONObject stats = act.router().dispatch("/stats/daily", "GET", null);
-                if (stats != null) {
-                    essence = stats.optInt("essence", 0);
-                    altar = stats.optJSONObject("altar");
-                }
-            } catch (Throwable ignore) {}
-            if (altar == null) altar = new JSONObject();
-            render(essence, altar);
+        pending = true;
+        error.setVisibility(GONE);
+        load(() -> act.router().dispatch("/stats/daily", "GET", null), stats -> render(stats, ""),
+                () -> error.setVisibility(VISIBLE));
+    }
+
+    private void render(JSONObject data, String upgraded) {
+        pending = false;
+        essence = data.optInt("essence");
+        balance.setText(String.format(Locale.US, "%,d", essence));
+        JSONObject altar = data.optJSONObject("altar");
+        for (Perk perk : perks) {
+            perk.showLevel(altar == null ? 0 : altar.optInt(perk.id));
+            if (upgraded.equals(perk.id)) reveal(perk);
+        }
+        if (!upgraded.isEmpty()) reveal(balance);
+    }
+
+    private void upgrade(Perk perk) {
+        if (pending || perk.cost < 0) return;
+        if (essence < perk.cost) {
+            Toast.makeText(act, "还差 " + (perk.cost - essence) + " 精华，完成对局即可积累", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        pending = true;
+        load(() -> act.router().dispatch("/altar/upgrade", "POST", new JSONObject().put("id", perk.id)), result -> {
+            if (result.optBoolean("ok")) {
+                render(result, perk.id);
+                perk.announceForAccessibility(perk.name + "已升至 " + result.optInt("level") + " 级");
+            } else {
+                boolean lacking = "essence_not_enough".equals(result.optString("reason"));
+                Toast.makeText(act, lacking ? "精华不足" : "暂时无法升级", Toast.LENGTH_SHORT).show();
+                refresh();
+            }
+        }, () -> {
+            Toast.makeText(act, "升级失败，请重试", Toast.LENGTH_SHORT).show();
+            refresh();
         });
     }
 
-    private void render(int essence, JSONObject altar) {
-        essenceNum.setText(String.valueOf(essence));
-        listHost.removeAllViews();
-        for (int i = 0; i < META.length; i++) {
-            String id = META[i][0];
-            int level = altar.optInt(id, 0);
-            listHost.addView(buildCard(id, META[i][1], META[i][2], META[i][3], level, essence));
-            if (i < META.length - 1) listHost.addView(spacer(10));
-        }
-    }
+    private final class Perk extends LinearLayout {
+        final String id, name, effect;
+        final int color;
+        final TextView value, buy, rank;
+        final View[] levels;
+        int cost = -1;
 
-    private LinearLayout buildCard(String id, String icon, String name, String unit, int level, int essence) {
-        int max = CardCatalog.altarMax(id);
-        int cost = CardCatalog.altarCost(id, level);
-        boolean maxed = cost < 0;
-
-        LinearLayout card = new LinearLayout(getContext());
-        card.setOrientation(HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(12), dp(12), dp(12), dp(12));
-        card.setBackground(Ui.card(14, Ui.CARD, 1, Ui.LINE));
-
-        TextView ic = Ui.text(getContext(), icon, 22, Ui.TXT, false);
-        card.addView(ic);
-        card.addView(Ui.spacer(getContext(), 10));
-
-        LinearLayout mid = new LinearLayout(getContext());
-        mid.setOrientation(VERTICAL);
-        TextView nm = Ui.text(getContext(), name, 14.5f, Ui.TXT, true);
-        mid.addView(nm);
-        // 等级圆点
-        mid.addView(dots(max, level));
-        // 效果：当前 → 下一级
-        TextView eff = Ui.text(getContext(), effectText(id, unit, level, maxed), 11.5f, Ui.MUT, false);
-        eff.setPadding(0, dp(4), 0, 0);
-        mid.addView(eff);
-        card.addView(mid, lp(0, -2, 1f));
-
-        // 升级按钮 / 满级态
-        if (maxed) {
-            TextView done = Ui.text(getContext(), "已满级", 12, Ui.MUT, true);
-            done.setGravity(Gravity.CENTER);
-            done.setPadding(dp(12), dp(10), dp(12), dp(10));
-            done.setBackground(Ui.card(10, Ui.BG_PILL, 1, Ui.LINE));
-            card.addView(done);
-        } else {
-            boolean afford = essence >= cost;
-            TextView btn = Ui.text(getContext(), "✦ " + cost, 13, afford ? 0xFF0B1424 : Ui.MUT, true);
-            btn.setGravity(Gravity.CENTER);
-            btn.setPadding(dp(12), dp(10), dp(12), dp(10));
-            btn.setBackground(Ui.card(10, afford ? Ui.GOLD : Ui.BG_PILL, 1, afford ? Ui.GOLD : Ui.LINE));
-            btn.setClickable(true);   // V13.24：禁用态仍可点，点击只弹解释
-            if (afford) {
-                Ui.pressable(btn);
-                btn.setOnClickListener(v -> doUpgrade(id));
-            } else {
-                btn.setOnClickListener(v -> android.widget.Toast.makeText(getContext(),
-                        "精华不足：需要 " + cost + "，当前 " + essence + "；局内战魂会在局末凝为精华",
-                        android.widget.Toast.LENGTH_SHORT).show());
+        Perk(int i) {
+            super(act);
+            id = ITEMS[i][0];
+            name = ITEMS[i][2];
+            effect = ITEMS[i][3];
+            color = TINTS[i];
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPadding(0, dp(16), 0, dp(16));
+            addView(iconTile(ITEMS[i][1], color));
+            addView(gap(11));
+            LinearLayout mid = column();
+            LinearLayout line = row();
+            line.addView(text(name, 16, Ui.TXT, true));
+            rank = text("—", 12, Ui.MUT, false);
+            line.addView(gap(8));
+            line.addView(rank);
+            mid.addView(line);
+            levels = new View[CardCatalog.altarMax(id)];
+            LinearLayout marks = row();
+            marks.setPadding(0, dp(6), 0, dp(6));
+            for (int j = 0; j < levels.length; j++) {
+                levels[j] = new View(act);
+                if (j > 0) marks.addView(gap(3));
+                marks.addView(levels[j], new LayoutParams(0, dp(4), 1f));
             }
-            card.addView(btn);
+            mid.addView(marks, lp(dp(78), -2));
+            value = text(effect, 12.5f, Ui.MUT, false);
+            mid.addView(value);
+            addView(mid, stretch());
+            addView(gap(6));
+            buy = text("—", 13, Ui.MUT, true);
+            buy.setGravity(Gravity.CENTER);
+            buy.setMinimumHeight(dp(48));
+            buy.setPadding(dp(8), dp(5), dp(8), dp(5));
+            buy.setMinWidth(dp(74));
+            Ui.pressable(buy);
+            buy.setOnClickListener(v -> upgrade(this));
+            addView(buy);
         }
-        return card;
-    }
 
-    /** 等级圆点：当前等级亮金，其余暗。 */
-    private LinearLayout dots(int max, int level) {
-        LinearLayout row = new LinearLayout(getContext());
-        row.setOrientation(HORIZONTAL);
-        row.setPadding(0, dp(5), 0, 0);
-        for (int i = 0; i < max; i++) {
-            View d = new View(getContext());
-            int sz = dp(7);
-            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(sz, sz);
-            pl.setMargins(0, 0, dp(4), 0);
-            d.setLayoutParams(pl);
-            d.setBackground(Ui.card(999, i < level ? Ui.GOLD : Ui.LINE, 0, 0));
-            row.addView(d);
+        void showLevel(int level) {
+            cost = CardCatalog.altarCost(id, level);
+            boolean maxed = cost < 0, afford = !maxed && essence >= cost;
+            rank.setText(level + " / " + levels.length);
+            for (int i = 0; i < levels.length; i++) {
+                levels[i].setBackground(Ui.card(3, i < level ? color : Ui.LINE, 0, 0));
+            }
+            String next = maxed ? "" : " → " + bonus(level + 1);
+            value.setText(effect + " " + bonus(level) + next);
+            buy.setEnabled(!maxed);
+            buy.setText(maxed ? "已满级" : cost + " 精华");
+            buy.setTextColor(afford ? Ui.WHITE : maxed ? Ui.GREEN : Ui.MUT);
+            buy.setBackground(Ui.card(14, afford ? Ui.BLUE : Ui.BG_PILL, 0, 0));
+            buy.setContentDescription(name + (maxed ? "已满级" : "升级需 " + cost + " 精华"
+                    + (afford ? "" : "，余额不足")));
         }
-        return row;
-    }
 
-    private String effectText(String id, String unit, int level, boolean maxed) {
-        String cur = unit + valueAt(id, level);
-        if (maxed) return cur;
-        return cur + "  →  " + unit + valueAt(id, level + 1);
-    }
-
-    /** 某项在指定等级的效果数值。 */
-    private int valueAt(String id, int level) {
-        switch (id) {
-            case "edge":   return level;
-            case "vigor":  return level * 10;
-            case "magnet": return level * 15;
-            case "seer":   return level;
-            case "revive": return level;
-            case "greed":  return level * 8;
-            default: return level;
+        private String bonus(int level) {
+            switch (id) {
+                case "vigor": return "+" + level * 10;
+                case "magnet": return "+" + level * 15;
+                case "seer": return "+" + level + " 张";
+                case "revive": return level + " 次";
+                case "greed": return "+" + level * 8 + "%";
+                default: return "+" + level;
+            }
         }
     }
 
-    private void doUpgrade(String id) {
-        new Thread(() -> {
-            JSONObject res = null;
-            try {
-                JSONObject b = new JSONObject();
-                b.put("id", id);
-                res = act.router().dispatch("/altar/upgrade", "POST", b);
-            } catch (Throwable ignore) {}
-            final JSONObject r = res;
-            act.main().post(() -> {
-                if (r != null && r.optBoolean("ok", false)) {
-                    refresh();
-                } else {
-                    String reason = r == null ? "升级失败" : r.optString("reason", "升级失败");
-                    android.widget.Toast.makeText(getContext(),
-                            "essence_not_enough".equals(reason) ? "精华不足" : "无法升级",
-                            android.widget.Toast.LENGTH_SHORT).show();
-                }
-            });
-        }).start();
-    }
+    /** 切面晶石使用小型矢量色块，尺寸与画笔均可复用。 */
+    private static final class Crystal extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path face = new Path();
 
-    private int dp(float v) { return Ui.dp(getContext(), v); }
-    private View spacer(int h) { return Ui.spacer(getContext(), h); }
-    private LinearLayout.LayoutParams lp(int w, int h, float wgt) {
-        return new LinearLayout.LayoutParams(
-                w == -2 ? LinearLayout.LayoutParams.WRAP_CONTENT : w,
-                h == -2 ? LinearLayout.LayoutParams.WRAP_CONTENT : h,
-                wgt);
+        Crystal(Context c) { super(c); }
+
+        @Override protected void onDraw(Canvas canvas) {
+            canvas.save();
+            canvas.scale(getWidth() / 94f, getHeight() / 98f);
+            paint.setColor(0x16348FF5);
+            canvas.drawCircle(48, 49, 43, paint);
+            paint.setColor(0x241E7DE1);
+            canvas.drawOval(26, 85, 70, 91, paint);
+            triangle(canvas, 0xFFA8E5FF, 47, 9, 20, 36, 39, 43);
+            triangle(canvas, 0xFF69B4FF, 47, 9, 39, 43, 60, 30);
+            triangle(canvas, 0xFF307AE9, 47, 9, 60, 30, 74, 41);
+            triangle(canvas, 0xFF3878EF, 20, 36, 39, 43, 48, 82);
+            triangle(canvas, 0xFF77CAFF, 39, 43, 60, 30, 48, 82);
+            triangle(canvas, 0xFF195FCE, 60, 30, 74, 41, 48, 82);
+            paint.setColor(Ui.WHITE);
+            paint.setStrokeWidth(2f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawLine(22, 11, 22, 23, paint);
+            canvas.drawLine(16, 17, 28, 17, paint);
+            canvas.drawLine(73, 59, 73, 69, paint);
+            canvas.drawLine(68, 64, 78, 64, paint);
+            canvas.restore();
+        }
+
+        private void triangle(Canvas canvas, int color, float x1, float y1, float x2, float y2, float x3, float y3) {
+            face.rewind();
+            face.moveTo(x1, y1);
+            face.lineTo(x2, y2);
+            face.lineTo(x3, y3);
+            face.close();
+            paint.setColor(color);
+            canvas.drawPath(face, paint);
+        }
     }
 }

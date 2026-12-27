@@ -1,700 +1,449 @@
 package com.guzifeng.worddungeon.ui;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.guzifeng.worddungeon.MainActivity;
 import com.guzifeng.worddungeon.store.Positions;
 
-import java.util.ArrayList;
-import java.util.List;
-
-/**
- * 提示框位置可视化编辑器（V14.0，V14.1.1 升级真实背景）。
- * 切换场景（远征/快刷/错词复习）与提示框（7 类），预览区显示与真实界面同视觉的静态背景，
- * 在背景上拖动提示框，以提示框正中心为标点；也可用底部 +/- 按数值微调，横向 X、纵向 Y 均为 0..100。
- */
-public class PositionEditorView extends LinearLayout {
-
-    private final MainActivity act;
-
-    private String scene = Positions.SCENE_EXPEDITION;
-    private String anchor = Positions.ANCHOR_DMG;
-
-    private FrameLayout preview;
-    private SceneBackground sceneBg;
-    private AnchorCard dragCard;
-    private TextView xVal, yVal;
-    private final List<TextView> sceneBtns = new ArrayList<>();
-    private final List<TextView> anchorBtns = new ArrayList<>();
+/** 提示框中心使用 0–100% 坐标。拖动只更新绘制，抬手再保存，避免每一帧写偏好或重排预览。 */
+public class PositionEditorView extends LibraryPage {
+    private final LinearLayout workspace, panel;
+    private final ScrollView controls;
+    private final Preview preview;
+    private final TextView[] anchors = new TextView[Positions.ANCHORS.length];
+    private final TextView note;
+    private TextView xValue, yValue;
+    private int sceneIndex, anchorIndex;
+    private int x, y;
+    private boolean wide;
 
     public PositionEditorView(Context c) {
-        super(c);
-        act = (MainActivity) c;
-        setOrientation(VERTICAL);
-        setBackgroundColor(Ui.BG0);
-        setPadding(dp(12), dp(12), dp(12), dp(12));
+        super(c, "提示框位置");
+        TextView reset = text("恢复默认", 14, Ui.BLUE, true);
+        reset.setGravity(Gravity.CENTER);
+        reset.setMinHeight(dp(44));
+        reset.setPadding(dp(6), 0, dp(6), 0);
+        Ui.pressable(reset);
+        reset.setOnClickListener(v -> reset());
+        header.addView(reset);
+        preview = new Preview(c);
 
-        addView(buildTopBar());
-        addView(Ui.spacer(getContext(), 8));
-        addView(buildSceneRow());
-        addView(Ui.spacer(getContext(), 8));
-        addView(buildAnchorRow());
-        addView(Ui.spacer(getContext(), 8));
-        addView(buildPreview(), new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        addView(Ui.spacer(getContext(), 8));
-        addView(buildControls());
+        panel = column();
+        panel.addView(new SegmentStrip(c, Positions.SCENE_LABELS, sceneIndex, i -> {
+            sceneIndex = i;
+            preview.changeScene();
+            refreshPosition();
+        }));
+        panel.addView(gap(9));
+        panel.addView(anchorRow());
+        panel.addView(gap(9));
+        LinearLayout axes = row();
+        axes.setBackground(Ui.glass(17));
+        axes.setPadding(dp(5), dp(7), dp(5), dp(7));
+        axes.addView(stepper(true), stretch());
+        axes.addView(gap(6));
+        axes.addView(stepper(false), stretch());
+        panel.addView(axes);
+        note = text("", 12, Ui.MUT, false);
+        note.setPadding(dp(2), dp(9), dp(2), 0);
+        note.setGravity(Gravity.CENTER);
+        panel.addView(note);
+
+        controls = scroll(panel);
+        controls.setPadding(0, dp(6), 0, dp(10));
+        workspace = column();
+        workspace.setPadding(0, 0, 0, dp(12));
+        workspace.addView(controls, lp(-1, -2));
+        workspace.addView(preview, fill());
+        addView(workspace, fill());
+        refreshPosition();
     }
 
-    // ── 顶部栏 ───────────────────────────────────
-    private View buildTopBar() {
-        LinearLayout bar = new LinearLayout(getContext());
-        bar.setOrientation(HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = Ui.button(getContext(), "‹ 返回", Ui.BG_PILL, Ui.CYAN, false);
-        back.setOnClickListener(v -> act.show(MainActivity.Screen.SETTINGS));
-        bar.addView(back);
-        TextView title = Ui.text(getContext(), "提示框位置", 18, Ui.TXT, true);
-        title.setPadding(dp(12), 0, 0, 0);
-        bar.addView(title);
-        return bar;
-    }
-
-    // ── 场景切换 ─────────────────────────────────
-    private View buildSceneRow() {
-        LinearLayout row = new LinearLayout(getContext());
-        row.setOrientation(HORIZONTAL);
-        for (int i = 0; i < Positions.SCENES.length; i++) {
-            final String sc = Positions.SCENES[i];
-            TextView b = Ui.button(getContext(), Positions.SCENE_LABELS[i],
-                    Ui.BG_PILL, Ui.MUT, false);
-            b.setOnClickListener(v -> {
-                scene = sc;
-                if (sceneBg != null) sceneBg.setScene(sc);
-                refreshToggles();
-                placeCard();
-                updateVals();
-            });
-            sceneBtns.add(b);
-            row.addView(b);
-            if (i < Positions.SCENES.length - 1) row.addView(Ui.spacer(getContext(), 8));
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        boolean horizontal = MeasureSpec.getSize(heightSpec) < dp(430)
+                && MeasureSpec.getSize(widthSpec) >= dp(460);
+        if (wide != horizontal) {
+            wide = horizontal;
+            workspace.setOrientation(wide ? HORIZONTAL : VERTICAL);
+            LayoutParams panelParams = (LayoutParams) controls.getLayoutParams();
+            panelParams.width = wide ? dp(288) : -1;
+            panelParams.height = wide ? -1 : -2;
+            LayoutParams previewParams = (LayoutParams) preview.getLayoutParams();
+            previewParams.width = wide ? 0 : -1;
+            previewParams.height = wide ? -1 : 0;
+            previewParams.leftMargin = wide ? dp(12) : 0;
         }
+        super.onMeasure(widthSpec, heightSpec);
+    }
+
+    private String scene() { return Positions.SCENES[sceneIndex]; }
+    private String anchor() { return Positions.ANCHORS[anchorIndex]; }
+
+    private void reset() {
+        String scope = Positions.SCENE_REVIEW.equals(scene()) ? "错词复习" : "远征与快刷";
+        new AlertDialog.Builder(act).setTitle("恢复默认位置？")
+                .setMessage("将重置" + scope + "的全部提示框位置。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("恢复默认", (d, w) -> {
+                    Positions.resetScene(act, scene());
+                    refreshPosition();
+                }).show();
+    }
+
+    private HorizontalScrollView anchorRow() {
+        HorizontalScrollView strip = new HorizontalScrollView(act);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.setHorizontalFadingEdgeEnabled(true);
+        strip.setFadingEdgeLength(dp(15));
+        LinearLayout choices = row();
+        for (int i = 0; i < anchors.length; i++) {
+            int index = i;
+            TextView button = text(Positions.ANCHOR_LABELS[i], 13, Ui.TXT, true);
+            button.setGravity(Gravity.CENTER);
+            button.setPadding(dp(12), dp(7), dp(12), dp(7));
+            button.setMinHeight(dp(44));
+            Ui.pressable(button);
+            button.setOnClickListener(v -> {
+                anchorIndex = index;
+                refreshPosition();
+                int to = button.getLeft() - (strip.getWidth() - button.getWidth()) / 2;
+                if (Ui.motion(act)) strip.smoothScrollTo(to, 0);
+                else strip.scrollTo(to, 0);
+            });
+            anchors[i] = button;
+            if (i > 0) choices.addView(gap(6));
+            choices.addView(button);
+        }
+        strip.addView(choices);
+        return strip;
+    }
+
+    private LinearLayout stepper(boolean horizontal) {
+        String axis = horizontal ? "横向" : "纵向";
+        LinearLayout row = row();
+        View minus = stepButton(axis, horizontal, -1);
+        View plus = stepButton(axis, horizontal, 1);
+        row.addView(minus, lp(dp(42), dp(44)));
+        LinearLayout middle = column();
+        middle.setGravity(Gravity.CENTER);
+        middle.addView(text(horizontal ? "横向 X" : "纵向 Y", 11, Ui.MUT, false));
+        TextView value = text("", 14, Ui.TXT, true);
+        value.setGravity(Gravity.CENTER);
+        if (horizontal) xValue = value; else yValue = value;
+        middle.addView(value);
+        row.addView(middle, stretch());
+        row.addView(plus, lp(dp(42), dp(44)));
         return row;
     }
 
-    // ── 提示框选择（横向滚动）────────────────────
-    private View buildAnchorRow() {
-        HorizontalScrollView sv = new HorizontalScrollView(getContext());
-        sv.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(getContext());
-        row.setOrientation(HORIZONTAL);
-        for (int i = 0; i < Positions.ANCHORS.length; i++) {
-            final String an = Positions.ANCHORS[i];
-            TextView b = Ui.button(getContext(), Positions.ANCHOR_LABELS[i],
-                    Ui.BG_PILL, Ui.MUT, false);
-            b.setOnClickListener(v -> {
-                anchor = an;
-                refreshToggles();
-                placeCard();
-                updateVals();
-            });
-            anchorBtns.add(b);
-            row.addView(b);
-            if (i < Positions.ANCHORS.length - 1) row.addView(Ui.spacer(getContext(), 6));
-        }
-        sv.addView(row);
-        return sv;
-    }
-
-    // ── 预览区（V14.1.1：真实界面背景 + 淡网格参考线 + 可拖提示框）───────
-    private View buildPreview() {
-        preview = new FrameLayout(getContext());
-        preview.setBackground(Ui.card(10, Ui.BG0, 1, Ui.LINE));
-        preview.setClipToPadding(false);
-        sceneBg = new SceneBackground(getContext(), scene);
-        preview.addView(sceneBg, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        GridLines grid = new GridLines(getContext());
-        grid.setAlpha(0.45f);
-        preview.addView(grid, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-        dragCard = new AnchorCard(getContext());
-        dragCard.setText(anchorLabel());
-        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        preview.addView(dragCard, clp);
-        enableDrag();
-
-        preview.post(this::placeCard);
-        return preview;
-    }
-
-    private String anchorLabel() {
-        for (int i = 0; i < Positions.ANCHORS.length; i++) {
-            if (Positions.ANCHORS[i].equals(anchor)) return Positions.ANCHOR_LABELS[i];
-        }
-        return "";
-    }
-
-    private void enableDrag() {
-        dragCard.setOnTouchListener((View v, MotionEvent ev) -> {
-            if (ev.getAction() == MotionEvent.ACTION_MOVE) {
-                int[] loc = new int[2];
-                preview.getLocationInWindow(loc);
-                float fx = ev.getRawX() - loc[0];
-                float fy = ev.getRawY() - loc[1];
-                int w = preview.getWidth(), h = preview.getHeight();
-                if (w <= 0 || h <= 0) return true;
-                int nx = clampPct(Math.round(fx / w * 100f));
-                int ny = clampPct(Math.round(fy / h * 100f));
-                Positions.setBoth(getContext(), scene, anchor, nx, ny);
-                applyCardMargin(nx, ny);
-                updateVals();
-                return true;
-            }
-            return true;
+    private View stepButton(String axis, boolean horizontal, int delta) {
+        View button = Ui.icon(act, delta < 0 ? "minus" : "plus", 18, Ui.BLUE);
+        button.setPadding(dp(11), dp(12), dp(11), dp(12));
+        button.setBackground(Ui.card(12, Ui.BG_PILL, 0, 0));
+        button.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        button.setContentDescription(axis + (delta < 0 ? "减小" : "增大") + "百分之一");
+        Ui.pressable(button);
+        button.setOnClickListener(v -> {
+            move(horizontal ? x + delta : x, horizontal ? y : y + delta);
+            save();
         });
+        return button;
     }
 
-    /** 按存储的百分比把卡片中心放到对应点。 */
-    private void placeCard() {
-        dragCard.setText(anchorLabel());
-        int x = Positions.getX(getContext(), scene, anchor);
-        int y = Positions.getY(getContext(), scene, anchor);
-        applyCardMargin(x, y);
-        updateVals();
-    }
-
-    private void applyCardMargin(int x, int y) {
-        preview.post(() -> {
-            int w = preview.getWidth(), h = preview.getHeight();
-            if (w <= 0 || h <= 0) return;
-            int cx = Math.round(w * x / 100f);
-            int cy = Math.round(h * y / 100f);
-            dragCard.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.AT_MOST),
-                    View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST));
-            int cw = dragCard.getMeasuredWidth(), ch = dragCard.getMeasuredHeight();
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) dragCard.getLayoutParams();
-            lp.leftMargin = cx - cw / 2;
-            lp.topMargin = cy - ch / 2;
-            dragCard.setLayoutParams(lp);
-        });
-    }
-
-    // ── 底部数值控制 ─────────────────────────────
-    private View buildControls() {
-        LinearLayout box = new LinearLayout(getContext());
-        box.setOrientation(VERTICAL);
-        box.setBackground(Ui.card(12, Ui.CARD, 1, Ui.LINE));
-        box.setPadding(dp(12), dp(10), dp(12), dp(12));
-
-        box.addView(buildStepper("横向 X", true));
-        box.addView(Ui.spacer(getContext(), 8));
-        box.addView(buildStepper("纵向 Y", false));
-        box.addView(Ui.spacer(getContext(), 10));
-
-        TextView reset = Ui.button(getContext(), "恢复本场景默认", Ui.BG_PILL, Ui.GOLD, false);
-        reset.setOnClickListener(v -> {
-            Positions.resetScene(getContext(), scene);
-            placeCard();
-            updateVals();
-        });
-        box.addView(reset);
-        return box;
-    }
-
-    private View buildStepper(String label, boolean horizontal) {
-        LinearLayout row = new LinearLayout(getContext());
-        row.setOrientation(HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView lab = Ui.text(getContext(), label, 14, Ui.MUT, true);
-        row.addView(lab);
-        row.addView(stretch());
-
-        TextView minus = Ui.button(getContext(), "−", Ui.BG_PILL, Ui.CYAN, false);
-        TextView plus = Ui.button(getContext(), "+", Ui.BG_PILL, Ui.CYAN, false);
-        TextView val = Ui.text(getContext(), "0", 16, Ui.GOLD, true);
-        val.setGravity(Gravity.CENTER);
-        val.setMinWidth(dp(48));
-        if (horizontal) xVal = val; else yVal = val;
-
-        minus.setOnClickListener(v -> step(horizontal, -1));
-        plus.setOnClickListener(v -> step(horizontal, 1));
-
-        row.addView(minus);
-        row.addView(Ui.spacer(getContext(), 6));
-        row.addView(val);
-        row.addView(Ui.spacer(getContext(), 6));
-        row.addView(plus);
-        return row;
-    }
-
-    private void step(boolean horizontal, int delta) {
-        int x = Positions.getX(getContext(), scene, anchor);
-        int y = Positions.getY(getContext(), scene, anchor);
-        if (horizontal) {
-            x = clampPct(x + delta);
-            Positions.setX(getContext(), scene, anchor, x);
-        } else {
-            y = clampPct(y + delta);
-            Positions.setY(getContext(), scene, anchor, y);
+    private void refreshPosition() {
+        for (int i = 0; i < anchors.length; i++) {
+            boolean active = anchorIndex == i;
+            TextView button = anchors[i];
+            button.setSelected(active);
+            button.setBackground(Ui.card(14, active ? Ui.BLUE : Ui.CARD, 0, 0));
+            button.setTextColor(active ? Ui.WHITE : Ui.TXT);
         }
-        applyCardMargin(x, y);
-        updateVals();
+        boolean review = Positions.SCENE_REVIEW.equals(scene());
+        note.setText("拖动蓝点或点按预览  ·  " + (review ? "错词复习单独保存" : "远征与快刷共用位置"));
+        move(Positions.getX(act, scene(), anchor()), Positions.getY(act, scene(), anchor()));
     }
 
-    private void updateVals() {
-        if (xVal != null)
-            xVal.setText(String.valueOf(Positions.getX(getContext(), scene, anchor)));
-        if (yVal != null)
-            yVal.setText(String.valueOf(Positions.getY(getContext(), scene, anchor)));
+    private void move(int newX, int newY) {
+        x = Math.max(0, Math.min(100, newX));
+        y = Math.max(0, Math.min(100, newY));
+        xValue.setText(x + "%");
+        yValue.setText(y + "%");
+        preview.invalidate();
     }
 
-    private void refreshToggles() {
-        for (int i = 0; i < sceneBtns.size(); i++) {
-            TextView b = sceneBtns.get(i);
-            boolean on = Positions.SCENES[i].equals(scene);
-            b.setBackground(Ui.card(999, on ? Ui.BG1 : Ui.BG_PILL, 1, on ? Ui.CYAN : Ui.LINE));
-            b.setTextColor(on ? Ui.CYAN : Ui.MUT);
-        }
-        for (int i = 0; i < anchorBtns.size(); i++) {
-            TextView b = anchorBtns.get(i);
-            boolean on = Positions.ANCHORS[i].equals(anchor);
-            b.setBackground(Ui.card(999, on ? Ui.BG1 : Ui.BG_PILL, 1, on ? Ui.GOLD : Ui.LINE));
-            b.setTextColor(on ? Ui.GOLD : Ui.MUT);
-        }
-    }
+    private void save() { Positions.setBoth(act, scene(), anchor(), x, y); }
 
-    private View stretch() {
-        View v = new View(getContext());
-        v.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        return v;
-    }
+    /** 拖动与点击都相对缩放后的页面区域定位，两侧留白不计入坐标。 */
+    private final class Preview extends FrameLayout {
+        private final LinearLayout sample;
+        private final RectF area = new RectF(), tag = new RectF();
+        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final DashPathEffect dashes = new DashPathEffect(new float[]{dp(3), dp(4)}, 0f);
+        private final float radius;
+        private float dx, dy, markerX, markerY;
 
-    private int dp(float v) { return Ui.dp(getContext(), v); }
-    private static int clampPct(int v) { return Math.max(0, Math.min(100, v)); }
-
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        refreshToggles();
-        post(this::placeCard);
-    }
-
-    // ── 真实界面背景（V14.4.2 重写：View 树复刻 + 整体等比缩放）────────
-    // 用户要求「完全一样然后缩小」：不再手绘坐标，改为用与真实页面（BattleView/WrongbookView）
-    //   完全相同的 dp 值、字号、颜色、卡片结构静态搭建 View 树，固定设计画布
-    //   （宽 432dp × 战斗 492 / 快刷 456 / 复习 528dp），整体等比缩放居中于预览区。
-    private static final class SceneBackground extends FrameLayout {
-        private String scene;
-        private final LinearLayout page;   // 静态页容器（固定设计尺寸）
-        private float DW, DH;               // 设计尺寸（像素）
-
-        SceneBackground(Context c, String s) {
+        Preview(Context c) {
             super(c);
-            scene = s;
-            DW = Ui.dp(c, 432f);                 // 设计宽 = 36 × 12dp = 432dp
-            DH = Ui.dp(c, dhDp(s));
-            page = new LinearLayout(c);
-            if (Positions.SCENE_REVIEW.equals(s)) buildReview(page);
-            else buildBattle(page, Positions.SCENE_QUICK.equals(s));
-            page.setLayoutParams(new FrameLayout.LayoutParams((int) DW, (int) DH, Gravity.CENTER));
-            addView(page);
+            setBackground(Ui.glass(20));
+            setClipToOutline(true);
+            setClickable(true);
+            radius = dp(8);
+            sample = column();
+            sample.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            sample.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+            sample.setBackgroundColor(Ui.BG1);
+            sample.setPivotX(0);
+            sample.setPivotY(0);
+            sample.setAlpha(.86f);
+            addView(sample);
+            changeScene();
+            ink.setTextAlign(Paint.Align.CENTER);
+            ink.setTextSize(dp(12.5f));
+            ink.setTypeface(Typeface.DEFAULT_BOLD);
         }
 
-        void setScene(String s) {
-            if (s.equals(scene)) return;
-            scene = s;
-            page.removeAllViews();
-            boolean quick = Positions.SCENE_QUICK.equals(s);
-            DH = Ui.dp(getContext(), dhDp(s));
-            if (Positions.SCENE_REVIEW.equals(s)) buildReview(page);
-            else buildBattle(page, quick);
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) page.getLayoutParams();
-            lp.width = (int) DW; lp.height = (int) DH;
-            page.setLayoutParams(lp);
+        void changeScene() {
+            sample.removeAllViews();
+            sample.setPadding(dp(14), dp(12), dp(14), dp(12));
+            if (Positions.SCENE_REVIEW.equals(scene())) mockReview(sample);
+            else mockBattle(sample, Positions.SCENE_QUICK.equals(scene()));
             requestLayout();
         }
 
-        private static float dhDp(String s) {
-            if (Positions.SCENE_QUICK.equals(s)) return 456f;   // 快刷：38 × 12dp，无技能行
-            if (Positions.SCENE_REVIEW.equals(s)) return 528f;  // 复习：44 × 12dp
-            return 492f;                                        // 远征：41 × 12dp
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int w = MeasureSpec.getSize(widthSpec), h = MeasureSpec.getSize(heightSpec);
+            setMeasuredDimension(w, h);
+            int base = dp(360);
+            int baseH = dp(640);
+            sample.measure(MeasureSpec.makeMeasureSpec(base, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            baseH = Math.max(baseH, sample.getMeasuredHeight());
+            sample.measure(MeasureSpec.makeMeasureSpec(base, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(baseH, MeasureSpec.EXACTLY));
         }
 
-        @Override
-        protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            super.onLayout(changed, l, t, r, b);
-            float W = getWidth(), H = getHeight();
-            if (W <= 0 || H <= 0) return;
-            float scale = Math.min(W / DW, H / DH);
-            if (scale > 1.5f) scale = 1.5f;
-            if (scale < 0.2f) scale = 0.2f;    // 等比优先：宁可整体缩小，绝不裁切
-            page.setPivotX(page.getWidth() / 2f);
-            page.setPivotY(page.getHeight() / 2f);
-            page.setScaleX(scale);
-            page.setScaleY(scale);
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int w = sample.getMeasuredWidth(), h = sample.getMeasuredHeight();
+            float scale = Math.max(.01f, Math.min((getWidth() - dp(20)) / (float) w, (getHeight() - dp(20)) / (float) h));
+            float left = (getWidth() - w * scale) * .5f;
+            float top = (getHeight() - h * scale) * .5f;
+            area.set(left, top, left + w * scale, top + h * scale);
+            sample.layout(0, 0, w, h);
+            sample.setTranslationX(left);
+            sample.setTranslationY(top);
+            sample.setScaleX(scale);
+            sample.setScaleY(scale);
         }
 
-        // ── 战斗页（远征 / 快刷）：与 BattleView.build() 同结构同参数 ──
-        private void buildBattle(final LinearLayout col, boolean quick) {
-            Context c = getContext();
-            col.setOrientation(LinearLayout.VERTICAL);
-            col.setPadding(dp(16), dp(12), dp(16), dp(12));
-
-            // 顶栏（左标题，右：远征节点圆点 / 快刷退出+已刷）
-            LinearLayout top = new LinearLayout(c);
-            top.setOrientation(LinearLayout.HORIZONTAL);
-            top.setGravity(Gravity.CENTER_VERTICAL);
-            top.addView(Ui.text(c, quick ? "快速刷题" : "第 1 层 · 词境", 16, Ui.CYAN, true),
-                    new LinearLayout.LayoutParams(0, -2, 1f));   // 快刷标题「快速刷题」（BattleView L707）；远征显示层标题
-            if (quick) {
-                top.addView(Ui.text(c, "‹ 退出快刷", 14, Ui.CYAN, true));
-                top.addView(Ui.text(c, "已刷 12 词", 14, Ui.MUT, false));   // 真机退出与已刷紧邻无间隔（BattleView L896-901）
-            } else {
-                LinearLayout dots = new LinearLayout(c);
-                dots.setOrientation(LinearLayout.HORIZONTAL);
-                dots.setGravity(Gravity.CENTER_VERTICAL);
-                for (int i = 0; i < 5; i++) {
-                    View dot = new View(c);
-                    int sz = dp(9);
-                    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(sz, sz);
-                    dlp.leftMargin = dp(4);
-                    if (i == 0) {   // 第 1 层当前节点：GOLD + 1.5dp 金描边（BattleView L915-921）
-                        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-                        g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-                        g.setColor(Ui.GOLD);
-                        g.setStroke(dp(1.5f), Ui.GOLD);
-                        dot.setBackground(g);
-                    } else {
-                        dot.setBackground(circleFill(Ui.CARD2));
-                    }
-                    dots.addView(dot, dlp);
-                }
-                top.addView(dots);
+        @Override protected void dispatchDraw(Canvas c) {
+            super.dispatchDraw(c);
+            markerX = area.left + area.width() * x / 100f;
+            markerY = area.top + area.height() * y / 100f;
+            ink.setStyle(Paint.Style.STROKE);
+            ink.setStrokeWidth(Math.max(1, dp(.7f)));
+            ink.setColor(0x67405C79);
+            ink.setPathEffect(dashes);
+            for (int i = 1; i < 4; i++) {
+                float gx = area.left + area.width() * i / 4f, gy = area.top + area.height() * i / 4f;
+                c.drawLine(gx, area.top, gx, area.bottom, ink);
+                c.drawLine(area.left, gy, area.right, gy, ink);
             }
-            col.addView(top);
-            col.addView(spacer(6));
+            ink.setPathEffect(null);
+            ink.setColor(0xAA0066D6);
+            c.drawLine(markerX, area.top, markerX, area.bottom, ink);
+            c.drawLine(area.left, markerY, area.right, markerY, ink);
+            ink.setStyle(Paint.Style.FILL);
+            ink.setColor(Ui.WHITE);
+            c.drawCircle(markerX, markerY, radius + dp(2), ink);
+            ink.setColor(Ui.BLUE);
+            c.drawCircle(markerX, markerY, radius, ink);
+            ink.setColor(Ui.WHITE);
+            c.drawCircle(markerX, markerY, dp(3), ink);
 
-            // 敌人卡（光晕 + emoji + 名字 + 标签 + 警告 + 血条 + hp + 微目标）
-            LinearLayout ebox = new LinearLayout(c);
-            ebox.setOrientation(LinearLayout.VERTICAL);
-            ebox.setGravity(Gravity.CENTER);
-            ebox.setPadding(dp(12), dp(6), dp(12), dp(6));
-            ebox.setBackground(Ui.card(16, Ui.CARD, 1, Ui.CYAN));   // 普通敌卡描边 CYAN（BattleView applyEnemyGlow L2942）
-            FrameLayout faceWrap = new FrameLayout(c);
-            View glow = new View(c);
-            android.graphics.drawable.GradientDrawable glowG = new android.graphics.drawable.GradientDrawable();
-            glowG.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            glowG.setGradientType(android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT);
-            glowG.setGradientRadius(dp(49));   // 光晕半径 49dp（BattleView L2936-2941）
-            glowG.setColors(new int[]{alphaColor(Ui.CYAN, 0.22f), alphaColor(Ui.CYAN, 0f)});
-            glow.setBackground(glowG);
-            faceWrap.addView(glow, new FrameLayout.LayoutParams(dp(98), dp(98), Gravity.CENTER));
-            faceWrap.addView(Ui.text(c, "👹", 42, Ui.TXT, false),
-                    new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-            ebox.addView(faceWrap);
-            TextView eName = Ui.text(c, "词魇·深渊领主", 18, Ui.TXT, true);
-            eName.setGravity(Gravity.CENTER);
-            ebox.addView(eName);
-            TextView eTag = Ui.text(c, "普通战", 11, Ui.CYAN, true);
-            eTag.setGravity(Gravity.CENTER);
-            ebox.addView(eTag);
-            TextView warn = Ui.text(c, "答错 / 超时将受到 10 点伤害", 11, Ui.MUT, false);
-            warn.setGravity(Gravity.CENTER);
-            ebox.addView(warn);
-            ebox.addView(hpBar(6, Ui.RED, 0.58f), new LinearLayout.LayoutParams(-1, dp(6)));
-            TextView hpNum = Ui.text(c, "185 / 320", 12, Ui.TXT, true);
-            hpNum.setGravity(Gravity.CENTER);
-            ebox.addView(hpNum);
-            // 微目标行（仅远征；快刷 GONE）
-            if (!quick) {
-                LinearLayout goal = new LinearLayout(c);
-                goal.setOrientation(LinearLayout.HORIZONTAL);
-                goal.setGravity(Gravity.CENTER_VERTICAL);
-                goal.setPadding(dp(10), dp(5), dp(10), dp(5));
-                goal.setBackground(Ui.card(12, Ui.CARD2, 0, 0));
-                goal.addView(Ui.text(c, "本场答对 5 题", 13, Ui.TXT, false),
-                        new LinearLayout.LayoutParams(0, -2, 1f));
-                goal.addView(Ui.text(c, "已达成", 13, Ui.GOLD, true));
-                LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, -2);
-                glp.topMargin = dp(6);
-                ebox.addView(goal, glp);
+            String label = Positions.ANCHOR_LABELS[anchorIndex];
+            float half = ink.measureText(label) / 2 + dp(12);
+            float cx = Math.max(half + dp(4), Math.min(getWidth() - half - dp(4), markerX));
+            float cy = markerY < dp(54) ? markerY + dp(31) : markerY - dp(31);
+            tag.set(cx - half, cy - dp(14), cx + half, cy + dp(14));
+            ink.setColor(Ui.BLUE);
+            c.drawRoundRect(tag, dp(10), dp(10), ink);
+            ink.setColor(Ui.WHITE);
+            c.drawText(label, cx, cy - (ink.ascent() + ink.descent()) * .5f, ink);
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) { return true; }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            float px = e.getX(), py = e.getY();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    boolean hit = tag.contains(px, py) || Math.hypot(px - markerX, py - markerY) < dp(19);
+                    dx = hit ? px - markerX : 0;
+                    dy = hit ? py - markerY : 0;
+                    if (!hit && !area.contains(px, py)) return false;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                    refreshPosition();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_MOVE:
+                    break;
+                default:
+                    return true;
             }
-            col.addView(ebox);
-            ebox.setVisibility(quick ? GONE : VISIBLE);   // 快刷隐藏整张敌卡（BattleView L702-706）
-            col.addView(spacer(6));
-
-            // 弹性上（快刷显示，答题单元垂直居中；远征 GONE 顶部排列）
-            View elasticTop = new View(c);
-            col.addView(elasticTop, new LinearLayout.LayoutParams(-1, 0, 1f));
-            elasticTop.setVisibility(quick ? VISIBLE : GONE);
-
-            // 连击行（连击 0 + 心流圆点）
-            LinearLayout comboBoxV = new LinearLayout(c);
-            comboBoxV.setOrientation(LinearLayout.VERTICAL);
-            comboBoxV.setGravity(Gravity.CENTER);
-            comboBoxV.setPadding(dp(10), 0, dp(10), 0);
-            LinearLayout comboRow = new LinearLayout(c);
-            comboRow.setOrientation(LinearLayout.HORIZONTAL);
-            comboRow.setGravity(Gravity.CENTER);
-            comboRow.addView(Ui.text(c, "连击", 12, Ui.MUT, true));
-            TextView comboNum = Ui.text(c, "0", 24, Ui.GOLD, true);
-            comboNum.setPadding(dp(8), 0, dp(8), 0);
-            comboRow.addView(comboNum);
-            comboBoxV.addView(comboRow);
-            LinearLayout dotRow = new LinearLayout(c);
-            dotRow.setOrientation(LinearLayout.HORIZONTAL);
-            dotRow.setGravity(Gravity.CENTER);
-            for (int i = 0; i < 5; i++) {
-                View d = new View(c);
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(7), dp(7));
-                d.setBackground(Ui.pill(0xFF0E2238, 0xFF33507A));
-                d.setAlpha(0.55f);
-                if (i > 0) dlp.leftMargin = dp(5);
-                dotRow.addView(d, dlp);
+            int nx = Math.round((px - dx - area.left) * 100 / area.width());
+            int ny = Math.round((py - dy - area.top) * 100 / area.height());
+            if (nx != x || ny != y) move(nx, ny);
+            if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                save();
+                performClick();
             }
-            comboBoxV.addView(dotRow);
-            col.addView(comboBoxV);
-            col.addView(spacer(4));
-
-            // 技能徽章行（仅远征；快刷无）
-            if (!quick) {
-                LinearLayout chips = new LinearLayout(c);
-                chips.setOrientation(LinearLayout.HORIZONTAL);
-                chips.setGravity(Gravity.CENTER);
-                chips.setPadding(dp(4), 0, dp(4), 0);
-                String[] names = {"⚡ 词锋", "💠 贪婪", "🛡 复苏"};
-                int[] cols = {0xFFFCD34D, 0xFF33507A, 0xFF4ADE80};
-                for (int i = 0; i < names.length; i++) {
-                    TextView chip = Ui.text(c, names[i], 10.5f, 0xFFC7D6E8, true);
-                    chip.setPadding(dp(8), dp(3), dp(8), dp(3));
-                    chip.setBackground(Ui.pill(0xFF0E2238, cols[i]));
-                    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
-                    if (i > 0) clp.leftMargin = dp(5);
-                    chips.addView(chip, clp);
-                }
-                col.addView(chips);
-            }
-
-            // 题目卡（释义大字 + 词性徽章 + 计时条 + 秒数）
-            LinearLayout qbox = new LinearLayout(c);
-            qbox.setOrientation(LinearLayout.VERTICAL);
-            qbox.setPadding(dp(14), dp(6), dp(14), dp(6));
-            qbox.setBackground(Ui.card(14, Ui.CARD2, 1, Ui.LINE));
-            FrameLayout headRow = new FrameLayout(c);
-            TextView qBody = Ui.text(c, "集中；专心", 19, Ui.TXT, true);   // 拼写题释义 19sp（BattleView L1183-1184）
-            qBody.setGravity(Gravity.CENTER);
-            headRow.addView(qBody, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
-            TextView posTag = Ui.text(c, "v", 12, Ui.ORANGE, true);   // 裸词性 + ORANGE + pill 背景（BattleView L1050-1062）
-            posTag.setSingleLine(true);
-            posTag.setPadding(dp(7), dp(2), dp(7), dp(2));
-            posTag.setBackground(Ui.pill(Ui.BG_PILL, Ui.ORANGE));
-            headRow.addView(posTag, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT));
-            qbox.addView(headRow);
-            LinearLayout timerTrack = new LinearLayout(c);
-            timerTrack.setOrientation(LinearLayout.HORIZONTAL);
-            timerTrack.setBackground(Ui.card(999, 0xFF0F1B30, 0, 0));
-            View timerFill = new View(c);
-            timerFill.setBackground(Ui.gradient(999, Ui.GOLD, Ui.ORANGE, 0));
-            timerTrack.addView(timerFill, new LinearLayout.LayoutParams(-1, dp(6)));
-            qbox.addView(timerTrack, new LinearLayout.LayoutParams(-1, dp(6)));
-            TextView timerTxt = Ui.text(c, "13 秒", 13, Ui.GOLD, true);
-            timerTxt.setGravity(Gravity.CENTER);
-            qbox.addView(timerTxt);
-            col.addView(qbox);
-            col.addView(spacer(6));
-
-            // 答题区（拼写：字母格 + 输入行，与 renderQuiz spell 分支同参数）
-            FrameLayout answerArea = new FrameLayout(c);
-            answerArea.setBackground(Ui.card(14, Ui.CARD2, 1, Ui.LINE));
-            LinearLayout av = new LinearLayout(c);
-            av.setOrientation(LinearLayout.VERTICAL);
-            av.setPadding(dp(10), dp(8), dp(10), dp(8));   // 答题区容器 padding 10/8/10/8（BattleView L1095）
-            LinearLayout tileRow = new LinearLayout(c);
-            tileRow.setOrientation(LinearLayout.HORIZONTAL);
-            tileRow.setGravity(Gravity.CENTER);
-            for (int i = 0; i < 7; i++) {          // concent = 7 字母（len≤8 → 32dp 格、4dp 距、16sp）
-                TextView t = Ui.text(c, "", 16, Ui.TXT, true);
-                t.setGravity(Gravity.CENTER);
-                t.setLayoutParams(new LinearLayout.LayoutParams(dp(32), dp(32)));
-                t.setBackground(Ui.card(8, Ui.BG0, 1, Ui.LINE));
-                tileRow.addView(t);
-                if (i < 6) tileRow.addView(spacer(4));
-            }
-            av.addView(tileRow);
-            av.addView(spacer(6));
-            LinearLayout spellRow = new LinearLayout(c);
-            spellRow.setOrientation(LinearLayout.HORIZONTAL);
-            spellRow.setGravity(Gravity.CENTER_VERTICAL);
-            TextView input = Ui.text(c, "concent", 18, Ui.TXT, false);
-            input.setBackground(Ui.card(10, Ui.BG0, 1, Ui.LINE));
-            input.setPadding(dp(10), dp(8), dp(10), dp(8));
-            spellRow.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
-            spellRow.addView(spacer(6));
-            TextView confirm = Ui.text(c, "✓ 确认", 14, 0xFF081326, true);
-            confirm.setGravity(Gravity.CENTER);
-            confirm.setPadding(dp(12), dp(10), dp(12), dp(10));
-            confirm.setBackground(Ui.gradient(999, 0xFFFCD34D, 0xFFF59E0B, 0));
-            spellRow.addView(confirm);
-            av.addView(spellRow);
-            answerArea.addView(av, new FrameLayout.LayoutParams(-1, -2));
-            col.addView(answerArea, new LinearLayout.LayoutParams(-1, -2));
-            col.addView(spacer(6));
-
-            // 弹性下（快刷显示）
-            View elasticBottom = new View(c);
-            col.addView(elasticBottom, new LinearLayout.LayoutParams(-1, 0, 1f));
-            elasticBottom.setVisibility(quick ? VISIBLE : GONE);
-
-            // 玩家 HUD（🧙 生命 + 绿血条 + 词魂）
-            LinearLayout pbox = new LinearLayout(c);
-            pbox.setOrientation(LinearLayout.HORIZONTAL);
-            pbox.setGravity(Gravity.CENTER_VERTICAL);
-            pbox.setPadding(dp(10), dp(4), dp(10), dp(4));
-            pbox.setBackground(Ui.card(12, Ui.CARD2, 0, 0));
-            pbox.addView(Ui.text(c, "🧙", 26, Ui.TXT, false));
-            pbox.addView(Ui.spacer(c, 6));
-            pbox.addView(Ui.text(c, "生命 100/100", 13, Ui.TXT, true));
-            pbox.addView(Ui.spacer(c, 8));
-            pbox.addView(hpBar(10, Ui.GREEN, 1.0f), new LinearLayout.LayoutParams(0, dp(10), 1f));
-            pbox.addView(Ui.spacer(c, 8));
-            TextView soul = Ui.text(c, "💠 词魂 0", 14, Ui.GOLD, true);
-            soul.setPadding(dp(8), dp(4), dp(8), dp(4));
-            soul.setBackground(Ui.card(999, 0x33FCD34D, 1, 0x66FCD34D));
-            pbox.addView(soul);
-            col.addView(pbox);
-            pbox.setVisibility(quick ? GONE : VISIBLE);   // 快刷隐藏玩家 HUD（BattleView L702-706）
+            return true;
         }
 
-        // ── 错词复习页：与 WrongbookView.renderReview 同结构（弹性上下 + 词卡 + 进度）──
-        private void buildReview(final LinearLayout body) {
-            Context c = getContext();
-            body.setOrientation(LinearLayout.VERTICAL);
-            body.setPadding(dp(16), dp(14), dp(16), dp(20));   // 页级 padding 与真机一致（WrongbookView L39）
-            View et = new View(c);
-            body.addView(et, new LinearLayout.LayoutParams(-1, 0, 1f));
-            LinearLayout card = new LinearLayout(c);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(14), dp(14), dp(14), dp(14));
-            card.setBackground(Ui.card(14, Ui.CARD, 1, Ui.LINE));
-            card.addView(Ui.text(c, "slam  [n.]", 20, Ui.TXT, true));
-            TextView mv = Ui.text(c, "砰地关上（门）", 15, Ui.MUT, false);
-            mv.setPadding(0, dp(6), 0, 0);
-            card.addView(mv);
-            TextView info = Ui.text(c, "答错 4 次", 12, Ui.ORANGE, true);
-            info.setPadding(0, dp(8), 0, dp(12));
-            card.addView(info);
-            LinearLayout row = new LinearLayout(c);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.addView(Ui.button(c, "✓ 记住了", Ui.GREEN, Ui.BG0, false),
-                    new LinearLayout.LayoutParams(0, -2, 1f));
-            row.addView(spacer(8));
-            row.addView(Ui.button(c, "✗ 再复习", Ui.RED, Ui.BG0, false),
-                    new LinearLayout.LayoutParams(0, -2, 1f));
-            card.addView(row);
-            body.addView(card);
-            TextView nav = Ui.text(c, "1 / 274 · 记住 0 个", 13, Ui.CYAN, false);
-            nav.setGravity(Gravity.CENTER);
-            nav.setPadding(0, dp(10), 0, 0);
-            body.addView(nav);
-            View eb = new View(c);
-            body.addView(eb, new LinearLayout.LayoutParams(-1, 0, 1f));
-        }
-
-        // ── 工具 ──
-        private View hpBar(int h, int color, float pct) {
-            Context c = getContext();
-            FrameLayout f = new FrameLayout(c);
-            f.setBackground(Ui.card(999, Ui.CARD2, 0, 0));   // 深槽
-            View fill = new View(c);
-            fill.setBackground(Ui.card(999, color, 0, 0));
-            fill.setPivotX(0f);
-            fill.setScaleX(Math.max(0.02f, Math.min(1f, pct)));
-            f.addView(fill, new FrameLayout.LayoutParams(-1, -1));
-            return f;
-        }
-
-        private static android.graphics.drawable.GradientDrawable circleFill(int color) {
-            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-            g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            g.setColor(color);
-            return g;
-        }
-
-        /** 与 BattleView.alphaColor 同逻辑：给色值叠加 alpha（0..1）。 */
-        private static int alphaColor(int color, float a) {
-            int alpha = Math.round(255 * Math.max(0f, Math.min(1f, a)));
-            return (alpha << 24) | (color & 0x00FFFFFF);
-        }
-
-        private View spacer(int h) { return Ui.spacer(getContext(), h); }
-        private int dp(float v) { return Ui.dp(getContext(), v); }
-    }
-
-    // ── 网格参考线 ───────────────────────────────
-    private static final class GridLines extends View {
-        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        GridLines(Context c) {
-            super(c);
-            line.setColor(0x55FFFFFF);
-            line.setStrokeWidth(2f);
-            line.setPathEffect(new DashPathEffect(new float[]{10f, 12f}, 0f));
-            text.setColor(0x66FFFFFF);
-            text.setTextSize(Ui.dp(c, 11));
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            int w = getWidth(), h = getHeight();
-            int[] pcts = {25, 50, 75};
-            for (int p : pcts) {
-                float x = w * p / 100f;
-                canvas.drawLine(x, 0, x, h, line);
-                float y = h * p / 100f;
-                canvas.drawLine(0, y, w, y, line);
-            }
-            canvas.drawText("0", 6, h - 8, text);
-            canvas.drawText("100", w - 46, h - 8, text);
-            canvas.drawText("0", 6, 18, text);
+        @Override public boolean performClick() {
+            super.performClick();
+            return true;
         }
     }
 
-    // ── 可拖动提示框卡片（中心十字标点）──────────
-    private static final class AnchorCard extends TextView {
-        private final Paint cross = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** 预览不启动真实对局。复用同一怪物头像和复习卡，尺寸不足时整页等比缩小。 */
+    private void mockReview(LinearLayout sample) {
+        LinearLayout top = row();
+        top.addView(Ui.icon(act, "back", 22, Ui.BLUE));
+        top.addView(gap(10));
+        top.addView(text("错词本", 23, Ui.TXT, true), stretch());
+        top.addView(text("1 / 8", 13, Ui.MUT, true));
+        sample.addView(top);
+        sample.addView(gap(16));
+        sample.addView(Ui.bar(act, .125f, Ui.BLUE, Ui.CYAN, 5)[0]);
+        sample.addView(new View(act), fill());
+        WrongbookView.ReviewCard review = new WrongbookView.ReviewCard(act);
+        review.bind("focus", "v.  集中注意力", 3);
+        sample.addView(review);
+        sample.addView(gap(14));
+        sample.addView(centered("已记住 0 词  ·  本轮剩余 8 词", 13, Ui.MUT));
+        sample.addView(new View(act), fill());
+    }
 
-        AnchorCard(Context c) {
-            super(c);
-            setTextSize(14);
-            setGravity(Gravity.CENTER);
-            setPadding(Ui.dp(c, 18), Ui.dp(c, 14), Ui.dp(c, 18), Ui.dp(c, 14));
-            setBackground(Ui.card(10, Ui.CARD2, 2, Ui.GOLD));
-            setTextColor(Ui.TXT);
-            cross.setColor(Ui.GOLD);
-            cross.setStrokeWidth(3f);
+    private void mockBattle(LinearLayout sample, boolean quick) {
+        LinearLayout top = row();
+        top.setMinimumHeight(dp(44));
+        top.addView(Ui.icon(act, "pause", 20, Ui.BLUE));
+        top.addView(gap(8));
+        top.addView(centered(quick ? "快速刷题" : "第 1 层 · 热身回廊  1/2", 15, Ui.TXT), stretch());
+        if (quick) top.addView(text("已刷 12 词", 12, Ui.MUT, true));
+        else top.addView(pips(false));
+        sample.addView(top);
+        if (quick) {
+            sample.addView(new View(act), fill());
+        } else {
+            LinearLayout enemy = group(sample);
+            LinearLayout status = row();
+            status.addView(new MonsterPortrait(act, "confuser"), lp(dp(64), dp(64)));
+            status.addView(gap(10));
+            LinearLayout detail = column();
+            detail.addView(text("易混词妖", 17, Ui.TXT, true));
+            detail.addView(text("答错或超时受到 8 点伤害", 12, Ui.MUT, false));
+            detail.addView(gap(6));
+            detail.addView(Ui.bar(act, .75f, Ui.RED, Ui.RED, 6)[0]);
+            detail.addView(text("27 / 36", 12, Ui.TXT, true));
+            status.addView(detail, stretch());
+            enemy.addView(status);
+            enemy.addView(gap(8));
+            divider(enemy);
+            enemy.addView(gap(10));
+            LinearLayout objective = row();
+            objective.addView(text("本场连击达到 4", 12, Ui.TXT, true), stretch());
+            objective.addView(text("进行中", 12, Ui.BLUE, true));
+            enemy.addView(objective);
+            enemy.addView(gap(8));
+            TextView sacrifice = centered("献祭  ·  40 词魂换 45 伤害", 12, Ui.MUT);
+            sacrifice.setBackground(Ui.card(12, Ui.BG_PILL, 0, 0));
+            sacrifice.setMinimumHeight(dp(35));
+            enemy.addView(sacrifice);
+            sample.addView(gap(12));
         }
+        LinearLayout combo = column();
+        combo.setGravity(Gravity.CENTER);
+        combo.addView(centered("连击  2", 17, Ui.BLUE));
+        combo.addView(gap(6));
+        combo.addView(pips(true), lp(-2, -2));
+        sample.addView(combo);
 
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float cx = getWidth() / 2f, cy = getHeight() / 2f;
-            float r = Ui.dp(getContext(), 5);
-            canvas.drawLine(cx - r, cy, cx + r, cy, cross);
-            canvas.drawLine(cx, cy - r, cx, cy + r, cross);
+        LinearLayout question = group(sample);
+        LinearLayout time = row();
+        time.addView(Ui.posBadge(act, "n."));
+        time.addView(new View(act), stretch());
+        time.addView(text("4.2 秒", 13, Ui.BLUE, true));
+        question.addView(time);
+        question.addView(centered("alarm", 28, Ui.TXT));
+        question.addView(centered("选择正确的中文释义", 13, Ui.MUT));
+        question.addView(gap(10));
+        question.addView(Ui.bar(act, .68f, Ui.BLUE, Ui.CYAN, 5)[0]);
+        sample.addView(gap(11));
+        String[] options = {"应当，将要", "惊恐，警报", "判断，法官", "荣誉，光荣"};
+        LinearLayout line = null;
+        for (int i = 0; i < options.length; i++) {
+            if (quick || i % 2 == 0) {
+                line = row();
+                if (i > 0) sample.addView(gap(8));
+                sample.addView(line);
+            } else line.addView(gap(8));
+            LinearLayout answer = row();
+            answer.setBackground(Ui.glass(14));
+            answer.setPadding(dp(11), dp(9), dp(11), dp(9));
+            answer.setMinimumHeight(dp(50));
+            answer.addView(text(String.valueOf((char) ('A' + i)), 14, Ui.BLUE, true));
+            answer.addView(gap(10));
+            answer.addView(text(options[i], 14, Ui.TXT, false), stretch());
+            line.addView(answer, stretch());
         }
+        sample.addView(new View(act), fill());
+        if (!quick) {
+            sample.addView(gap(10));
+            LinearLayout player = row();
+            player.setPadding(dp(12), dp(13), dp(12), dp(13));
+            player.setBackground(Ui.glass(15));
+            player.addView(Ui.icon(act, "heart", 18, Ui.GREEN));
+            player.addView(gap(6));
+            player.addView(text("100 / 100", 13, Ui.TXT, true));
+            player.addView(gap(8));
+            player.addView(Ui.bar(act, 1, Ui.GREEN, Ui.GREEN, 7)[0], new LayoutParams(0, dp(7), 1f));
+            player.addView(gap(12));
+            player.addView(text("词魂 0", 13, Ui.GOLD, true));
+            sample.addView(player);
+        }
+    }
+
+    private LinearLayout pips(boolean combo) {
+        LinearLayout row = row();
+        for (int i = 0; i < 5; i++) {
+            if (i > 0) row.addView(gap(4));
+            View dot = new View(act);
+            dot.setBackground(Ui.pill(i < (combo ? 2 : 1) ? Ui.BLUE : Ui.LINE, 0));
+            row.addView(dot, lp(dp(combo ? 16 : 7), dp(combo ? 5 : 7)));
+        }
+        return row;
+    }
+
+    private TextView centered(String label, float size, int color) {
+        TextView title = text(label, size, color, color != Ui.MUT);
+        title.setGravity(Gravity.CENTER);
+        return title;
     }
 }
