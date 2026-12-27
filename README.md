@@ -1,5 +1,9 @@
 # 单词地下城 · Word Dungeon
 
+**[下载 Android 独立正式版 16.5](https://github.com/Guzifeng0613/word-chanllenge/releases/download/v16.5-mac-ui/word-dungeon-v16.5-mac-ui-release.apk)**  ·  [发布说明与 SHA-256 校验值](https://github.com/Guzifeng0613/word-chanllenge/releases/tag/v16.5-mac-ui)
+
+安装后，桌面会出现「单词地下城·Mac」。它可与旧版「单词地下城」同时安装，默认各自保存进度。若旧版支持导出，在旧版的「设置 → 数据」中选择「导出学习数据」，再到新版同一位置选择「恢复学习数据」。恢复会覆盖新版现有进度，请先备份。
+
 在单词地下城里，每答对一题就发动一次攻击。你可以带着一本考试词书完成五层远征，也可以在快刷里集中练词，或在无尽模式里挑战个人纪录。系统会根据答题记录安排后续复习。
 
 Android 原生单机应用内置 8,920 个单词和 5 本考试词书，学习进度保存在本机 SQLite 数据库。无需账号和服务器，断网可用。
@@ -83,7 +87,19 @@ Set-Location word-chanllenge/android
 
 调试包生成在 `android/app/build/outputs/apk/debug/app-debug.apk`。连接调试设备后，可在 `android` 目录运行 `.\gradlew.bat :app:installDebug`。macOS 和 Linux 下请使用 `./gradlew`。
 
-本分支沿用原应用包名、数据库和版本号。安装包签名不一致时无法直接覆盖安装。已有学习记录的用户请先从**设置 → 数据 → 导出学习数据**保存备份，或在独立模拟器中试用。正式签名需要项目自己的发布密钥。
+调试包沿用原包名 `com.guzifeng.worddungeon`。它与旧正式版的签名不同，如果需要两者并存，请安装上方的独立正式版。
+
+### 打包独立正式版
+
+Release 使用包名 `com.guzifeng.worddungeon.macui` 和独立签名。后续覆盖更新需使用同一证书。Android 包名与 Java 命名空间不同，入口类仍为 `com.guzifeng.worddungeon.MainActivity`。
+
+发布人员可通过环境变量 `WORD_DUNGEON_MACUI_KEYSTORE` 指定 PKCS#12 密钥库的绝对路径，通过 `WORD_DUNGEON_MACUI_PASSWORD` 提供口令，别名为 `word-dungeon-macui`。请通过本机密钥管理工具或 CI 的受保护变量注入，不要将密钥库或口令提交到 Git。
+
+```powershell
+.\gradlew.bat --no-daemon --no-configuration-cache :app:assembleRelease :app:testReleaseUnitTest :app:lintRelease
+```
+
+配置签名后，产物为 `android/app/build/outputs/apk/release/app-release.apk`。未提供签名变量时生成未签名的 `app-release-unsigned.apk`，不能直接安装。
 
 ## 2. 三种玩法模式
 

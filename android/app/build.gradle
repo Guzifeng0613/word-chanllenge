@@ -1,5 +1,12 @@
 apply plugin: 'com.android.application'
 
+// Standalone Mac UI releases use their own certificate. Never keep the key or passwords in Git.
+def macKeyStore = providers.environmentVariable('WORD_DUNGEON_MACUI_KEYSTORE').orNull
+def macKeyPassword = providers.environmentVariable('WORD_DUNGEON_MACUI_PASSWORD').orNull
+if ((macKeyStore != null) != (macKeyPassword != null)) {
+    throw new GradleException('Set both WORD_DUNGEON_MACUI_KEYSTORE and WORD_DUNGEON_MACUI_PASSWORD for a signed release.')
+}
+
 android {
     namespace "com.guzifeng.worddungeon"
     compileSdk rootProject.ext.compileSdkVersion
@@ -13,11 +20,14 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     signingConfigs {
-        release {
-            storeFile file('../../.build/worddungeon.keystore')
-            storePassword 'WordDungeon2026'
-            keyAlias 'worddungeon'
-            keyPassword 'WordDungeon2026'
+        if (macKeyStore) {
+            release {
+                storeFile file(macKeyStore)
+                storeType 'PKCS12'
+                keyAlias 'word-dungeon-macui'
+                storePassword macKeyPassword
+                keyPassword macKeyPassword
+            }
         }
     }
     defaultConfig {
@@ -36,7 +46,8 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.release
+            applicationIdSuffix '.macui'
+            if (macKeyStore) signingConfig signingConfigs.release
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }

@@ -389,7 +389,7 @@ public class SettingsView extends LibraryPage {
         emblem.setBackground(Ui.gradient(16, 0xFF379AFF, Ui.CYAN, 45));
         identity.addView(emblem, lp(dp(60), dp(60)));
         identity.addView(gap(10));
-        identity.addView(centerText("单词地下城", 22, Ui.TXT, true));
+        identity.addView(centerText(act.getString(com.guzifeng.worddungeon.R.string.app_name), 22, Ui.TXT, true));
         identity.addView(gap(4));
         identity.addView(centerText("版本 " + BuildConfig.VERSION_NAME, 13, Ui.MUT, false));
         identity.addView(gap(8));
