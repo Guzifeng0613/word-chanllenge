@@ -4,7 +4,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.AnimationSet;
+import android.view.animation.TranslateAnimation;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
@@ -76,6 +80,7 @@ public class MainActivity extends AppCompatActivity {
 
     public enum Screen { HOME, BATTLE, RESULT, WRONGBOOK, SETTINGS, ACHIEVEMENTS, STATS, ALTAR, POSITION_EDITOR }
     private Screen screen = Screen.HOME;
+    private final java.util.ArrayDeque<Screen> history = new java.util.ArrayDeque<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -104,20 +109,12 @@ public class MainActivity extends AppCompatActivity {
         }
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(Ui.BG0);
+        root.setBackground(new com.guzifeng.worddungeon.ui.AmbientBackground());
         setContentView(root);
 
-        // View 创建全部防御化：任何页面构造失败都不阻断启动
-        try { home = new HomeView(this); } catch (Throwable e) { Log.e(TAG, "HomeView 构造失败", e); }
-        try { battle = new BattleView(this); } catch (Throwable e) { Log.e(TAG, "BattleView 构造失败", e); }
-        try { result = new ResultView(this); } catch (Throwable e) { Log.e(TAG, "ResultView 构造失败", e); }
-        try { wrongbook = new WrongbookView(this); } catch (Throwable e) { Log.e(TAG, "WrongbookView 构造失败", e); }
-        try { settings = new SettingsView(this); } catch (Throwable e) { Log.e(TAG, "SettingsView 构造失败", e); }
-        try { achievements = new AchievementsView(this); } catch (Throwable e) { Log.e(TAG, "AchievementsView 构造失败", e); }
-        try { stats = new StatsView(this); } catch (Throwable e) { Log.e(TAG, "StatsView 构造失败", e); }
-        try { altar = new AltarView(this); } catch (Throwable e) { Log.e(TAG, "AltarView 构造失败", e); }
-        try { positionEditor = new PositionEditorView(this); } catch (Throwable e) { Log.e(TAG, "PositionEditorView 构造失败", e); }
-
+        // Create secondary screens only when opened. In particular, cold start
+        // should not initialize the game, charts and text-to-speech service.
+        home = new HomeView(this);
         if (crash != null && !crash.isEmpty() && home != null) {
             try { home.onCrashInfo(crash); } catch (Throwable ignore) {}
         }
@@ -138,10 +135,9 @@ public class MainActivity extends AppCompatActivity {
                 Log.e(TAG, "后端初始化失败: " + backendErr, e);
             }
             main.post(() -> {
-                try {
-                    home.onBackendState(backendReady, backendErr);
-                    if (backendReady) home.refreshMeta();
-                } catch (Throwable ignore) {}
+                if (isFinishing() || isDestroyed()) return;
+                home.onBackendState(backendReady, backendErr);
+                if (backendReady && screen != Screen.BATTLE) refreshScreen();
             });
         }, "wd-backend-init").start();
     }
@@ -163,7 +159,7 @@ public class MainActivity extends AppCompatActivity {
                             try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
                                 os.write(backup.toString(2).getBytes("UTF-8"));
                             }
-                            main.post(() -> Toast.makeText(this, "✅ 学习数据已导出", Toast.LENGTH_SHORT).show());
+                            main.post(() -> Toast.makeText(this, "学习数据已导出", Toast.LENGTH_SHORT).show());
                         } catch (Throwable e) {
                             Log.e(TAG, "导出失败", e);
                             main.post(() -> Toast.makeText(this, "导出失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
@@ -219,7 +215,7 @@ public class MainActivity extends AppCompatActivity {
                     try {
                         router.restoreBackup(root);
                         main.post(() -> {
-                            Toast.makeText(this, "✅ 恢复完成，正在重启…", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, "恢复完成，正在重启…", Toast.LENGTH_SHORT).show();
                             main.postDelayed(this::recreate, 600);
                         });
                     } catch (Throwable e) {
@@ -297,90 +293,112 @@ public class MainActivity extends AppCompatActivity {
         return backendReady;
     }
 
-    public void show(Screen s) {
-        screen = s;
-        root.removeAllViews();
-        switch (s) {
-            case HOME:
-                if (home != null) {
-                    root.addView(home);
-                    try { home.refreshMeta(); } catch (Throwable ignore) {}
-                }
-                break;
+    private View page(Screen target) {
+        switch (target) {
+            case HOME: return home;
             case BATTLE:
-                if (battle != null) {
-                    // V12.7.10 根治：battle 必须 MATCH_PARENT，否则按内容高(WRAP_CONTENT)布局，
-                    // 浮层百分比定位(placeAt)会以内容高为基准，反馈条实际显示在屏高 65% 处
-                    root.addView(battle, new FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                    battle.startRun();
-                }
-                else { TopToast.error(this, "战斗页不可用"); show(Screen.HOME); }
-                break;
-            case RESULT:
-                if (result != null) root.addView(result);
-                break;
+                if (battle == null) battle = new BattleView(this);
+                return battle;
+            case RESULT: return result();
             case WRONGBOOK:
-                if (wrongbook != null) { root.addView(wrongbook); wrongbook.refresh(); }
-                break;
+                if (wrongbook == null) wrongbook = new WrongbookView(this);
+                return wrongbook;
             case SETTINGS:
-                if (settings != null) {
-                    root.addView(settings);
-                    try { settings.refresh(); } catch (Throwable ignore) {}
-                }
-                break;
+                if (settings == null) settings = new SettingsView(this);
+                return settings;
             case ACHIEVEMENTS:
-                if (achievements != null) {
-                    root.addView(achievements);
-                    try { achievements.refresh(); } catch (Throwable ignore) {}
-                }
-                break;
+                if (achievements == null) achievements = new AchievementsView(this);
+                return achievements;
             case STATS:
-                if (stats != null) {
-                    root.addView(stats);
-                    try { stats.refresh(); } catch (Throwable ignore) {}
-                }
-                break;
+                if (stats == null) stats = new StatsView(this);
+                return stats;
             case ALTAR:
-                if (altar != null) {
-                    root.addView(altar);
-                    try { altar.refresh(); } catch (Throwable ignore) {}
-                }
-                break;
+                if (altar == null) altar = new AltarView(this);
+                return altar;
             case POSITION_EDITOR:
-                if (positionEditor != null)
-                    // 等比例修复：编辑器必须 MATCH_PARENT——WRAP_CONTENT 高度下 LinearLayout 的
-                    //   weight=1f 预览区不参与剩余空间分配，预览区被压到极小（截图里只占屏上部 1/3）。
-                    root.addView(positionEditor, new FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                else { TopToast.error(this, "编辑器不可用"); show(Screen.HOME); }
-                break;
+                if (positionEditor == null) positionEditor = new PositionEditorView(this);
+                return positionEditor;
+            default: throw new IllegalArgumentException("Unknown screen " + target);
         }
     }
 
-    public ResultView result() { return result; }
+    public void show(Screen target) {
+        navigate(target, false);
+    }
+
+    private void navigate(Screen target, boolean returning) {
+        if (isFinishing() || isDestroyed()) return;
+        Screen previous = screen;
+        boolean first = root.getChildCount() == 0;
+        if (target == previous && !first) return;
+        View next;
+        try {
+            next = page(target);
+        } catch (RuntimeException e) {
+            Log.e(TAG, "无法打开页面 " + target, e);
+            TopToast.error(this, "页面暂时无法打开");
+            return;
+        }
+
+        if (target == Screen.HOME || target == Screen.BATTLE || target == Screen.RESULT) {
+            // Never put a finished or abandoned run on the back stack.
+            history.clear();
+        } else if (!returning) {
+            history.push(previous);
+        }
+        screen = target;
+        if (!first) root.getChildAt(0).clearAnimation();
+        root.removeAllViews();
+        root.addView(next, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (target == Screen.SETTINGS && previous == Screen.HOME) settings.openLearning();
+        refreshScreen();
+        if (!first && Ui.motion(this)) {
+            int offset = Ui.dp(this, 14);
+            boolean vertical = target == Screen.BATTLE || target == Screen.RESULT;
+            AnimationSet transition = new AnimationSet(true);
+            transition.addAnimation(new AlphaAnimation(0.65f, 1f));
+            transition.addAnimation(new TranslateAnimation(vertical ? 0 : returning ? -offset : offset,
+                    0, vertical ? offset : 0, 0));
+            transition.setInterpolator(Ui.EASE);
+            transition.setDuration(returning ? 180 : 235);
+            next.startAnimation(transition);
+        }
+    }
+
+    private void refreshScreen() {
+        switch (screen) {
+            case HOME: home.refreshMeta(); break;
+            case BATTLE: battle.startRun(); break;
+            case WRONGBOOK: wrongbook.refresh(); break;
+            case SETTINGS: settings.refresh(); break;
+            case ACHIEVEMENTS: achievements.refresh(); break;
+            case STATS: stats.refresh(); break;
+            case ALTAR: altar.refresh(); break;
+            default: break;
+        }
+    }
+
+    public ResultView result() {
+        if (result == null) result = new ResultView(this);
+        return result;
+    }
 
     public Screen screen() { return screen; }
 
-    /** 返回键：按层级返回；主页默认退出 */
-    @Override
-    public void onBackPressed() {
-        switch (screen) {
-            case BATTLE:
-                battle.onBack(); return;
-            case RESULT:
-            case WRONGBOOK:
-            case SETTINGS:
-            case ACHIEVEMENTS:
-            case STATS:
-            case ALTAR:
-                show(Screen.HOME); return;
-            case POSITION_EDITOR:
-                show(Screen.SETTINGS); return;
-            case HOME:
-            default:
-                super.onBackPressed();
+    @Override public void onBackPressed() {
+        if (screen == Screen.HOME) {
+            super.onBackPressed();
+        } else if (screen == Screen.BATTLE) {
+            battle.onBack();
+        } else if (screen != Screen.WRONGBOOK || !wrongbook.onBack()) {
+            navigate(history.isEmpty() ? Screen.HOME : history.pop(), true);
         }
+    }
+
+    @Override protected void onDestroy() {
+        main.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 
     public Handler main() { return main; }
