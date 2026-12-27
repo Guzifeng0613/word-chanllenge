@@ -45,6 +45,7 @@ public class HomeView extends LinearLayout {
     private final TextView[] quickTabs = new TextView[QUICK_LABELS.length];
     private final TextView[] goalValues = new TextView[RING_COLORS.length];
     private final float[] ratios = new float[RING_COLORS.length];
+    private final int[] currents = new int[RING_COLORS.length], targets = new int[RING_COLORS.length];
 
     private LinearLayout header, scene, goals, modeCard, config, quickOptions, launch, dock, shortcuts;
     private TextView goalTitle, review, configName, configDifficulty, launchText, error;
@@ -57,7 +58,7 @@ public class HomeView extends LinearLayout {
     private boolean ready;
     private int dueCount, bookTotal;
     private JSONObject stats;
-    private String examTitle, examHint;
+    private int statsVersion;
     private ProgressPanel profile;
 
     public HomeView(Context c) {
@@ -182,6 +183,8 @@ public class HomeView extends LinearLayout {
         today.addView(spacer(5));
         dial = new GoalDial(act, null, RING_COLORS);
         today.addView(dial);
+        Ui.pressable(today);
+        today.setOnClickListener(v -> open(MainActivity.Screen.STATS));
         scene.setWeightSum(1f);
         scene.addView(today, new LayoutParams(0, -2, .46f));
         card.addView(scene);
@@ -246,6 +249,7 @@ public class HomeView extends LinearLayout {
     private void buildLauncher() {
         modeCard = column();
         modeCard.setBackground(Ui.glass(23));
+        modeCard.setClipToPadding(false);
         tabs = new ModeTabs(act);
         String[] names = {"sword", "infinity", "bolt"};
         for (int i = 0; i < MODES.length; i++) {
@@ -446,25 +450,15 @@ public class HomeView extends LinearLayout {
         }
         updateMode();
         updateBook();
-        String book = act.book;
-        SharedPreferences prefs = act.getSharedPreferences("wd_ui", Context.MODE_PRIVATE);
-        Calendar exam = prefs.getBoolean("exam_on", false)
-                ? SettingsView.examCalendar(prefs.getString("exam_date", "")) : null;
-
         App.DATA.execute(() -> {
             if (request != requestNumber) return;
             try {
                 JSONObject result = router.dispatch("/stats/daily", "GET", null);
                 if (request != requestNumber) return;
-                JSONObject daily = result.optJSONObject("daily");
-                long days = exam == null ? 0 : daysToExam(exam);
-                String hint = exam == null ? "" : roundHint(router, book, daily, days);
                 act.main().post(() -> {
                     if (request != requestNumber || act.screen() != MainActivity.Screen.HOME) return;
                     stats = result;
-                    examTitle = exam == null ? null : days > 0 ? "距考试还有 " + days + " 天"
-                            : days == 0 ? "今天考试，祝你顺利" : "考试已结束 " + (-days) + " 天";
-                    examHint = hint;
+                    statsVersion = request;
                     bindStats();
                     if (profile != null && profile.isOpen()) profile.bind();
                 });
@@ -501,8 +495,10 @@ public class HomeView extends LinearLayout {
 
     private float showGoal(int index, int current, int goal) {
         goal = Math.max(1, goal);
-        TextView value = goalValues[index];
-        value.setText(withDetail(String.valueOf(current), " / " + goal, Ui.MUT));
+        if (targets[index] == goal && currents[index] == current) return ratios[index];
+        targets[index] = goal;
+        currents[index] = current;
+        goalValues[index].setText(withDetail(String.valueOf(current), " / " + goal, Ui.MUT));
         return clamp(current / (float) goal);
     }
 
@@ -522,6 +518,7 @@ public class HomeView extends LinearLayout {
         private final TextView collection, countdown, hint;
         private final ImageView flame;
         private final View xpFill;
+        private int examVersion = -1;
 
         ProgressPanel() {
             scroll.setVerticalScrollBarEnabled(false);
@@ -643,10 +640,35 @@ public class HomeView extends LinearLayout {
             JSONArray ach = stats.optJSONArray("ach");
             collection.setText("错词 " + stats.optInt("wrong_total") + " 个  ·  成就 "
                     + (ach == null ? 0 : ach.length()) + " / " + AchievementsView.ACH_DEFS.length);
-            ((View) countdown.getParent()).setVisibility(examTitle == null ? GONE : VISIBLE);
-            countdown.setText(examTitle);
-            hint.setVisibility(examHint == null || examHint.isEmpty() ? GONE : VISIBLE);
-            hint.setText(examHint);
+            if (examVersion != statsVersion) loadExam(statsVersion);
+        }
+
+        /** 计算考前建议需遍历整本词书。只在本次首页第一次展开面板时读取。 */
+        private void loadExam(int version) {
+            examVersion = version;
+            SharedPreferences prefs = act.getSharedPreferences("wd_ui", Context.MODE_PRIVATE);
+            Calendar exam = prefs.getBoolean("exam_on", false)
+                    ? SettingsView.examCalendar(prefs.getString("exam_date", "")) : null;
+            ((View) countdown.getParent()).setVisibility(exam == null ? GONE : VISIBLE);
+            hint.setVisibility(GONE);
+            if (exam == null) return;
+            long days = daysToExam(exam);
+            countdown.setText(days > 0 ? "距考试还有 " + days + " 天"
+                    : days == 0 ? "今天考试，祝你顺利" : "考试已结束 " + (-days) + " 天");
+            if (days <= 0) return;
+            BackendRouter router = act.router();
+            JSONObject daily = stats.optJSONObject("daily");
+            String book = act.book;
+            App.DATA.execute(() -> {
+                if (version != requestNumber) return;
+                String text = roundHint(router, book, daily, days);
+                if (text.isEmpty()) return;
+                act.main().post(() -> {
+                    if (version != requestNumber || act.screen() != MainActivity.Screen.HOME) return;
+                    hint.setText(text);
+                    hint.setVisibility(VISIBLE);
+                });
+            });
         }
     }
 
