@@ -44,36 +44,34 @@ public final class Sfx {
             int vol = sp.getInt("vol_sfx", 85);
             if (vol <= 0) return;
             float v = Math.max(0.05f, Math.min(1f, vol / 100f));
-            byte[] pcm = CACHE[kind];
-            if (pcm == null) {
-                pcm = render(kind);
-                CACHE[kind] = pcm;
-            }
-            final byte[] data = pcm;
-            final float fv = v;
             POOL.execute(() -> {
+                AudioTrack track = null;
                 try {
-                    AudioTrack at = new AudioTrack.Builder()
-                            .setAudioAttributes(new AudioAttributes.Builder()
-                                    .setUsage(AudioAttributes.USAGE_GAME)
-                                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                    .build())
-                            .setAudioFormat(new AudioFormat.Builder()
-                                    .setSampleRate(SR)
-                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                    .build())
-                            .setBufferSizeInBytes(Math.max(data.length, SR))
-                            .setTransferMode(AudioTrack.MODE_STATIC)
+                    // Generate the first hit off the UI thread too. Only this worker touches CACHE.
+                    byte[] data = CACHE[kind];
+                    if (data == null) CACHE[kind] = data = render(kind);
+                    AudioAttributes attrs = new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                             .build();
-                    at.write(data, 0, data.length);
-                    at.setVolume(fv);
-                    at.play();
-                    // 短音效，播放结束后释放
+                    AudioFormat format = new AudioFormat.Builder()
+                            .setSampleRate(SR)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build();
+                    track = new AudioTrack(attrs, format, Math.max(data.length, SR),
+                            AudioTrack.MODE_STATIC, android.media.AudioManager.AUDIO_SESSION_ID_GENERATE);
+                    track.write(data, 0, data.length);
+                    track.setVolume(v);
+                    track.play();
                     Thread.sleep(Math.max(80, data.length * 1000L / 2 / SR + 20));
-                    try { at.stop(); } catch (Throwable ignore) {}
-                    try { at.release(); } catch (Throwable ignore) {}
-                } catch (Throwable ignore) {}
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (RuntimeException ignored) {
+                    // An unavailable audio output must not interrupt a round.
+                } finally {
+                    if (track != null) track.release();
+                }
             });
         } catch (Throwable ignore) {}
     }

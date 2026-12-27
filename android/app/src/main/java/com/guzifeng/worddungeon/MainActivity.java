@@ -15,6 +15,8 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.guzifeng.worddungeon.server.BackendRouter;
 import com.guzifeng.worddungeon.ui.AchievementsView;
@@ -111,6 +113,10 @@ public class MainActivity extends AppCompatActivity {
         root = new FrameLayout(this);
         root.setBackground(new com.guzifeng.worddungeon.ui.AmbientBackground());
         setContentView(root);
+        WindowInsetsControllerCompat systemBars = WindowCompat.getInsetsController(getWindow(), root);
+        systemBars.setAppearanceLightStatusBars(true);
+        systemBars.setAppearanceLightNavigationBars(true);
+        if (android.os.Build.VERSION.SDK_INT >= 29) root.setForceDarkAllowed(false);
 
         // Create secondary screens only when opened. In particular, cold start
         // should not initialize the game, charts and text-to-speech service.
