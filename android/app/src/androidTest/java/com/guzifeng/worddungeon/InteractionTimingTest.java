@@ -36,7 +36,7 @@ import static org.junit.Assert.*;
 import static org.junit.Assume.assumeTrue;
 
 /**
- * Opt in with -e measureUi navigation|campaign|quick on a disposable emulator.
+ * Opt in with -e measureUi navigation|campaign|quick|gestures on a disposable emulator.
  * Playing a round writes real answers. Default test runs never play a round.
  * Measures dispatch to first submitted frame, excluding system input and display latency.
  */
@@ -45,6 +45,7 @@ import static org.junit.Assume.assumeTrue;
 public class InteractionTimingTest {
     private final Instrumentation runner = InstrumentationRegistry.getInstrumentation();
     private final Map<String, List<Double>> samples = new LinkedHashMap<>();
+    private final StringBuilder pages = new StringBuilder();
     private MainActivity activity;
     private View decor;
     private long down;
@@ -66,6 +67,7 @@ public class InteractionTimingTest {
                 case "navigation": navigation(); break;
                 case "quick": answers(true); break;
                 case "campaign": answers(false); break;
+                case "gestures": skipAfterPause(); break;
                 default: fail("Unknown measurement mode " + mode);
             }
             report(mode);
@@ -124,6 +126,7 @@ public class InteractionTimingTest {
                     times.get((int) Math.ceil(n * .95) - 1), times.get(n - 1), limit, over));
         });
         Bundle status = new Bundle();
+        result.append(pages);
         status.putString(Instrumentation.REPORT_KEY_STREAMRESULT, result.toString());
         runner.sendStatus(0, status);
     }
@@ -174,6 +177,8 @@ public class InteractionTimingTest {
 
     private void open(String label, Screen screen) throws InterruptedException {
         tap(() -> text(label), new Frame("page", () -> activity.screen() == screen));
+        List<Double> values = samples.get("page");
+        pages.append(String.format(Locale.ROOT, "open(%s) %.2f ms%n", screen, values.get(values.size() - 1)));
     }
 
     private void back() throws InterruptedException {
@@ -232,7 +237,7 @@ public class InteractionTimingTest {
         return (View) options.get(right ? index : (index + 1) % options.size());
     }
 
-    private void answers(boolean quick) throws InterruptedException {
+    private void startRound(boolean quick) throws InterruptedException {
         if (quick) {
             change("快刷", "开始快刷");
             runner.runOnMainSync(() -> {
@@ -243,6 +248,45 @@ public class InteractionTimingTest {
             SystemClock.sleep(240);
         }
         tap(() -> text(quick ? "开始快刷" : "开始远征"), new Frame("launch", this::asking));
+    }
+
+    /** Exercise the original tap point again, where an option on the next word may appear. */
+    private void skipAfterPause() throws InterruptedException {
+        startRound(true);
+        tap(() -> option(true), new Frame("impact", () -> (boolean) state("impactStarted")),
+                new Frame("verdict", () -> ((View) state("feedback")).isShown()));
+        runner.runOnMainSync(activity::onBackPressed);
+        SystemClock.sleep(3150); // longer than the longest reading preference
+        runner.runOnMainSync(() -> {
+            assertTrue((boolean) state("paused"));
+            assertEquals(1, state("questionsInRun"));
+            assertNotNull(state("feedbackAction"));
+            activity.onBackPressed();
+            assertTrue(((View) state("feedback")).isShown());
+            touch(MotionEvent.ACTION_DOWN);
+            touch(MotionEvent.ACTION_UP);
+            assertNull(state("feedbackAction"));
+            touch(MotionEvent.ACTION_DOWN);
+            assertTrue((boolean) state("consumeTap"));
+            touch(MotionEvent.ACTION_UP);
+        });
+        SystemClock.sleep(350);
+        Object[] next = new Object[1];
+        runner.runOnMainSync(() -> {
+            assertTrue(asking());
+            next[0] = state("quiz");
+        });
+        // The original delayed callback must not skip another word.
+        SystemClock.sleep(3050);
+        runner.runOnMainSync(() -> {
+            assertTrue(asking());
+            assertSame(next[0], state("quiz"));
+            assertEquals(1, state("questionsInRun"));
+        });
+    }
+
+    private void answers(boolean quick) throws InterruptedException {
+        startRound(quick);
         for (int i = 0; i < (quick ? 15 : 8); i++) {
             // Stop at a spelling question or layer boundary. Do not change the quiz sequence.
             if (!onUi(() -> asking() && !"spell".equals(((JSONObject) state("quiz")).optString("qtype")))) break;

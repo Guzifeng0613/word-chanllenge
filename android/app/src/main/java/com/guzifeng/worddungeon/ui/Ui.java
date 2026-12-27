@@ -254,10 +254,15 @@ public final class Ui {
      * event so it does not have to wait behind another frame in the main queue. */
     public static void answerButton(View v) {
         v.setSoundEffectsEnabled(false);
+        navigationButton(v);
+    }
+
+    /** For single actions with no long press. The parent can still intercept a scroll. */
+    public static void navigationButton(View v) {
         bindPress(v, true);
     }
 
-    private static void bindPress(View v, boolean answer) {
+    private static void bindPress(View v, boolean immediate) {
         v.setClickable(true);
         v.setFocusable(true);
         v.setOnTouchListener(new View.OnTouchListener() {
@@ -270,7 +275,7 @@ public final class Ui {
                     case MotionEvent.ACTION_DOWN:
                         active = true;
                         moving = motion(view.getContext());
-                        if (answer) view.setPressed(true);
+                        if (immediate) view.setPressed(true);
                         // Apply the pressed state on the next draw. Only release needs animation.
                         if (moving) {
                             view.animate().cancel();
@@ -282,14 +287,14 @@ public final class Ui {
                         }
                         break;
                     case MotionEvent.ACTION_MOVE:
-                        if (answer && !inside(view, event)) release(view);
+                        if (immediate && !inside(view, event)) release(view);
                         break;
                     case MotionEvent.ACTION_POINTER_DOWN:
                     case MotionEvent.ACTION_CANCEL:
                         release(view);
                         break;
                     case MotionEvent.ACTION_UP:
-                        boolean click = answer && active && inside(view, event)
+                        boolean click = immediate && active && inside(view, event)
                                 && view.isEnabled() && view.isAttachedToWindow();
                         release(view);
                         if (click) view.performClick();
@@ -298,7 +303,7 @@ public final class Ui {
                 }
                 // A ScrollView may still intercept a drag; standard controls keep
                 // Android's default gesture, long-press and keyboard handling.
-                return answer;
+                return immediate;
             }
 
             private boolean inside(View view, MotionEvent e) {
@@ -309,7 +314,7 @@ public final class Ui {
             private void release(View view) {
                 if (!active) return;
                 active = false;
-                if (answer) view.setPressed(false);
+                if (immediate) view.setPressed(false);
                 if (moving) {
                     view.animate().scaleX(1f).scaleY(1f).setStartDelay(0)
                             .setDuration(125).setInterpolator(RELEASE).start();

@@ -158,6 +158,28 @@ public class NativeUiTest {
         });
     }
 
+    @Test public void hiddenExamControlsOpenAndCloseWithoutDuplicatingDates() {
+        app.onActivity(a -> {
+            SharedPreferences prefs = a.getSharedPreferences("wd_ui", Context.MODE_PRIVATE);
+            boolean existed = prefs.contains("exam_on");
+            boolean enabled = prefs.getBoolean("exam_on", false);
+            try {
+                prefs.edit().putBoolean("exam_on", false).apply();
+                click(a, "设置");
+                assertNull(find(a.root(), "设置日期"));
+                click(a, "考试倒计时");
+                View date = require(a, "设置日期");
+                click(a, "考试倒计时");
+                assertNull(find(a.root(), "设置日期"));
+                click(a, "考试倒计时");
+                assertSame(date, require(a, "设置日期"));
+            } finally {
+                if (existed) prefs.edit().putBoolean("exam_on", enabled).apply();
+                else prefs.edit().remove("exam_on").apply();
+            }
+        });
+    }
+
     @Test public void answerButtonsActivateOnReleaseButIgnoreCanceledGestures() {
         AtomicInteger clicks = new AtomicInteger();
         app.onActivity(a -> {

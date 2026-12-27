@@ -183,7 +183,7 @@ public class HomeView extends LinearLayout {
         today.addView(spacer(5));
         dial = new GoalDial(act, null, RING_COLORS);
         today.addView(dial);
-        Ui.pressable(today);
+        Ui.navigationButton(today);
         today.setOnClickListener(v -> open(MainActivity.Screen.STATS));
         scene.setWeightSum(1f);
         scene.addView(today, new LayoutParams(0, -2, .46f));
@@ -207,7 +207,7 @@ public class HomeView extends LinearLayout {
             metric.addView(goalValues[i]);
             goals.addView(metric, share());
         }
-        Ui.pressable(goals);
+        Ui.navigationButton(goals);
         goals.setOnClickListener(v -> open(MainActivity.Screen.STATS));
         card.addView(goals);
         divider(card);
@@ -220,7 +220,7 @@ public class HomeView extends LinearLayout {
         reviewAction.addView(spacer(6));
         review = text("今日复习", 13, Ui.CYAN, false);
         reviewAction.addView(review);
-        Ui.pressable(reviewAction);
+        Ui.navigationButton(reviewAction);
         reviewAction.setEnabled(false);
         reviewAction.setOnClickListener(v -> open(dueCount > 0
                 ? MainActivity.Screen.WRONGBOOK : MainActivity.Screen.BATTLE));
@@ -232,7 +232,7 @@ public class HomeView extends LinearLayout {
         report.addView(Ui.icon(act, "chart", 17, Ui.CYAN));
         report.addView(spacer(6));
         report.addView(text("学习统计", 13, Ui.CYAN, false));
-        Ui.pressable(report);
+        Ui.navigationButton(report);
         report.setOnClickListener(v -> open(MainActivity.Screen.STATS));
         shortcuts.addView(report, share());
         card.addView(shortcuts);
@@ -288,7 +288,7 @@ public class HomeView extends LinearLayout {
         config.addView(configDifficulty);
         config.addView(spacer(4));
         config.addView(Ui.icon(act, "chevron", 17, Ui.MUT));
-        Ui.pressable(config);
+        Ui.navigationButton(config);
         config.setOnClickListener(v -> open(MainActivity.Screen.SETTINGS));
         options.addView(config, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
 
@@ -322,7 +322,7 @@ public class HomeView extends LinearLayout {
         launch.addView(spacer(7));
         launchText = text("", 18, Ui.WHITE, true);
         launch.addView(launchText);
-        Ui.pressable(launch);
+        Ui.navigationButton(launch);
         launch.setOnClickListener(v -> open(MainActivity.Screen.BATTLE));
         modeCard.addView(launch);
         actions.addView(modeCard);
@@ -347,7 +347,7 @@ public class HomeView extends LinearLayout {
         item.addView(Ui.icon(act, icon, 21, Ui.MUT));
         item.addView(spacer(7));
         item.addView(text(title, 14, Ui.TXT, true));
-        Ui.pressable(item);
+        Ui.navigationButton(item);
         item.setOnClickListener(v -> open(screen));
         dock.addView(item, share());
     }

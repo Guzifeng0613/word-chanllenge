@@ -138,6 +138,10 @@ public class SettingsView extends LibraryPage {
         toggle(group, "考试倒计时", "在主页查看剩余天数和当前进度", "exam_on", false, this::refreshExam);
         examConfig = column();
         group.addView(examConfig);
+        refreshExam();
+    }
+
+    private void buildExamControls() {
         divider(examConfig);
         examDate = text("", 14, Ui.TXT, true);
         LinearLayout dateRow = row();
@@ -174,7 +178,6 @@ public class SettingsView extends LibraryPage {
             choices.addView(item, stretch());
         }
         examConfig.addView(choices);
-        refreshExam();
     }
 
     private void saveDate(String date) {
@@ -183,7 +186,10 @@ public class SettingsView extends LibraryPage {
     }
 
     private void refreshExam() {
-        examConfig.setVisibility(prefs.getBoolean("exam_on", false) ? VISIBLE : GONE);
+        boolean enabled = prefs.getBoolean("exam_on", false);
+        examConfig.setVisibility(enabled ? VISIBLE : GONE);
+        if (!enabled) return;
+        if (examDate == null) buildExamControls();
         String date = prefs.getString("exam_date", "");
         examDate.setText(date.isEmpty() ? "未设置日期" : date);
     }

@@ -118,8 +118,7 @@ public class MainActivity extends AppCompatActivity {
         systemBars.setAppearanceLightNavigationBars(true);
         if (android.os.Build.VERSION.SDK_INT >= 29) root.setForceDarkAllowed(false);
 
-        // Create secondary screens only when opened. In particular, cold start
-        // should not initialize the game, charts and text-to-speech service.
+        // Keep secondary pages, word selection and speech out of the first frame.
         home = new HomeView(this);
         if (crash != null && !crash.isEmpty() && home != null) {
             try { home.onCrashInfo(crash); } catch (Throwable ignore) {}
@@ -129,6 +128,19 @@ public class MainActivity extends AppCompatActivity {
             Log.e(TAG, "主页显示失败", e);
             try { Toast.makeText(this, "主页显示失败：" + e.getMessage(), Toast.LENGTH_LONG).show(); } catch (Throwable ignore) {}
         }
+
+        // 第一帧之后，在主线程空闲时只构建战斗的静态控件。首题、音频、计时仍等用户开始。
+        root.postOnAnimation(() -> Looper.myQueue().addIdleHandler(() -> {
+            if (battle == null && screen == Screen.HOME && !isFinishing() && !isDestroyed()
+                    && root.isShown()) {
+                try {
+                    battle = new BattleView(this);
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "战斗控件将在开始时重试初始化", error);
+                }
+            }
+            return false;
+        }));
 
         // 后端后台线程初始化（词库解析 + SQLite），不阻塞 UI
         App.DATA.execute(() -> {
