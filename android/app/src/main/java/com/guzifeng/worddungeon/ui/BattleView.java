@@ -540,7 +540,8 @@ public class BattleView extends FrameLayout {
             offsetDescendantRectToMyCoords(qbox, anchorRect);
             questionBottom = anchorRect.bottom;
         }
-        if ((feedback.getVisibility() == VISIBLE || damagePop.getVisibility() == VISIBLE)
+        if ((feedback.getVisibility() == VISIBLE || damagePop.getVisibility() == VISIBLE
+                || feed.getVisibility() == VISIBLE)
                 && enemySummary.isShown()) {
             enemySummary.getDrawingRect(anchorRect);
             offsetDescendantRectToMyCoords(enemySummary, anchorRect);
@@ -555,9 +556,23 @@ public class BattleView extends FrameLayout {
             offsetDescendantRectToMyCoords(questionPanel, anchorRect);
             leftCenter = anchorRect.centerX();
         }
-        for (BattleMessage message : messages) {
-            message.place(r - l, b - t, messages, questionTop, questionBottom, hitY, leftCenter, rightCenter);
+        int comboBottom = 0;
+        if (flowBanner.getVisibility() == VISIBLE || comboHint.getVisibility() == VISIBLE) {
+            comboSection.getDrawingRect(anchorRect);
+            offsetDescendantRectToMyCoords(comboSection, anchorRect);
+            comboBottom = anchorRect.bottom;
         }
+        topTxt.getDrawingRect(anchorRect);
+        offsetDescendantRectToMyCoords(topTxt, anchorRect);
+        boolean covered = false;
+        for (BattleMessage message : messages) {
+            message.place(r - l, b - t, messages, questionTop, questionBottom,
+                    hitY, leftCenter, rightCenter, comboBottom);
+            if (message.getVisibility() == VISIBLE && anchorRect.intersects(message.getLeft(),
+                    message.getTop(), message.getRight(), message.getBottom())) covered = true;
+        }
+        // Temporarily replace the room title while its area shows an achievement or a kill.
+        topTxt.setAlpha(covered ? 0f : 1f);
     }
 
     private LinearLayout row() {

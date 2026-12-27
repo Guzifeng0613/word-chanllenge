@@ -17,13 +17,14 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import androidx.appcompat.widget.AppCompatEditText;
 
 import com.guzifeng.worddungeon.App;
 import com.guzifeng.worddungeon.MainActivity;
@@ -45,7 +46,7 @@ public final class SearchPanelView extends FrameLayout {
     private final SearchSwipe swipe;
     private final LinearLayout content, summary;
     private final ScrollView empty;
-    private final EditText input;
+    private final AppCompatEditText input;
     private final ImageView clear;
     private final TextView count, cap, title, note;
     private final FrameLayout results;
@@ -76,7 +77,7 @@ public final class SearchPanelView extends FrameLayout {
         field.setMinimumHeight(dp(48));
         field.setPadding(dp(13), 0, dp(2), 0);
         field.addView(Ui.icon(act, "search", 20, Ui.CYAN));
-        input = new EditText(act) {
+        input = new AppCompatEditText(act) {
             @Override public boolean onKeyPreIme(int key, KeyEvent event) {
                 if (key != KeyEvent.KEYCODE_BACK) return super.onKeyPreIme(key, event);
                 if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) act.onBackPressed();

@@ -41,9 +41,9 @@ public class ResultView extends FrameLayout {
     private ImageView badge, rewardsArrow, gift;
     private GoalDial gauge;
     private TextView headline, subhead, answers, comboValue, lastLabel, lastValue;
-    private TextView essence, souls, streak, level, xp;
+    private TextView essence, souls, streak, level, xp, gain;
     private LinearLayout summaryPanel, rewardsPanel, rewardDetails;
-    private View xpFill;
+    private View xpFill, wordPanel, wordGap;
     private WordGroup learned, missed;
     private int badgeState = -1;
     private int runNumber;
@@ -67,8 +67,10 @@ public class ResultView extends FrameLayout {
         body.addView(spacer(12));
         rewardsPanel = rewards();
         body.addView(rewardsPanel);
-        body.addView(spacer(12));
-        body.addView(words());
+        wordPanel = words();
+        LinearLayout.LayoutParams wordParams = new LinearLayout.LayoutParams(-1, -2);
+        wordParams.topMargin = dp(12);
+        body.addView(wordPanel, wordParams);
         scroll.addView(body);
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout controls = row();
@@ -94,6 +96,7 @@ public class ResultView extends FrameLayout {
     @Override protected void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         applyInsets();
+        updatePreview();
     }
 
     public void onFinish(boolean win, String mode, int layer, int wrong, int combo,
@@ -108,6 +111,9 @@ public class ResultView extends FrameLayout {
         resetRewards();
         learned.bind(act.runNewWords);
         missed.bind(act.runWrongWords);
+        boolean hasNew = !act.runNewWords.isEmpty(), hasMissed = !act.runWrongWords.isEmpty();
+        wordPanel.setVisibility(hasNew || hasMissed ? VISIBLE : GONE);
+        wordGap.setVisibility(hasNew && hasMissed ? VISIBLE : GONE);
         again.setText(endless ? "再战深渊" : win ? "再来一局" : "再战一局");
         if (win) Ui.vibrate(act, new long[]{0, 60, 50, 90, 60, 120});
         Sfx.play(act, win ? Sfx.WIN : Sfx.FAIL);
@@ -258,6 +264,9 @@ public class ResultView extends FrameLayout {
         toggle.addView(gift);
         toggle.addView(spacer(9));
         toggle.addView(Ui.text(act, "本局收获", 16, Ui.TXT, true), share());
+        gain = Ui.text(act, "", 14, Ui.GOLD, true);
+        gain.setPadding(0, 0, dp(8), 0);
+        toggle.addView(gain);
         rewardsArrow = Ui.icon(act, "chevron", 17, Ui.MUT);
         toggle.addView(rewardsArrow);
         Ui.navigationButton(toggle);
@@ -288,6 +297,7 @@ public class ResultView extends FrameLayout {
     }
 
     private void resetRewards() {
+        gain.setText("");
         setRewardsExpanded(false, false);
         essence.setText("—");
         souls.setText("+" + act.soulsGained);
@@ -311,6 +321,7 @@ public class ResultView extends FrameLayout {
             rewardsArrow.setRotation(rotation);
         }
         rewardDetails.setVisibility(show ? VISIBLE : GONE);
+        updatePreview();
         pendingRewards = motion && show;
         if (pendingRewards) {
             rewardDetails.setAlpha(.80f);
@@ -338,8 +349,19 @@ public class ResultView extends FrameLayout {
         return number;
     }
 
+    private void updatePreview() {
+        Configuration cfg = getResources().getConfiguration();
+        boolean fits = cfg.screenWidthDp >= 92 + 180 * cfg.fontScale;
+        boolean preview = fits && gain.length() > 0 && rewardDetails.getVisibility() != VISIBLE;
+        gain.setVisibility(preview ? VISIBLE : GONE);
+    }
+
     private void showRewards(JSONObject result) {
-        essence.setText("+" + result.optInt("essence_gained"));
+        int earned = result.optInt("essence_gained");
+        essence.setText("+" + earned);
+        gain.setText(earned > 0 ? "精华 +" + earned : "");
+        updatePreview();
+        if (gain.isShown() && Ui.motion(act)) pop(gain, .82f, -3, 0);
         streak.setText(result.optInt("streak") + " 天");
         int lv = Math.max(1, result.optInt("level", 1));
         int current = result.optInt("xp");
@@ -363,13 +385,14 @@ public class ResultView extends FrameLayout {
     private View words() {
         LinearLayout panel = panel();
         learned = new WordGroup(panel, false);
-        panel.addView(spacer(9));
+        wordGap = spacer(9);
+        panel.addView(wordGap);
         missed = new WordGroup(panel, true);
         return panel;
     }
 
     private final class WordGroup {
-        private final TextView title, empty;
+        private final TextView title;
         private final LinearLayout heading;
         private final WordStrip strip;
         private final boolean wrong;
@@ -388,8 +411,6 @@ public class ResultView extends FrameLayout {
                 heading.setPadding(0, 0, 0, dp(7));
             }
             parent.addView(heading);
-            empty = Ui.text(act, wrong ? "本局没有错词" : "本局没有新词", 13, Ui.MUT, false);
-            parent.addView(empty);
             strip = new WordStrip(wrong);
             parent.addView(strip);
         }
@@ -398,7 +419,6 @@ public class ResultView extends FrameLayout {
             boolean any = !words.isEmpty();
             title.setText((wrong ? "待复习  " : "本局新学  ") + words.size());
             heading.setVisibility(any ? VISIBLE : GONE);
-            empty.setVisibility(any ? GONE : VISIBLE);
             strip.setVisibility(any ? VISIBLE : GONE);
             strip.bind(words);
         }
@@ -623,6 +643,7 @@ public class ResultView extends FrameLayout {
         rewardDetails.setAlpha(1);
         rewardDetails.setTranslationY(0);
         resetPose(gift);
+        resetPose(gain);
         resetPose(essence);
         resetPose(souls);
         resetPose(streak);

@@ -104,7 +104,7 @@ final class BattleMessage extends LinearLayout {
             setTranslationY(damage ? 0 : gap);
             setRotation(damage ? -11f : 0f);
             animate().alpha(1f).scaleX(1f).scaleY(1f).rotation(damage ? -5f : 0f)
-                    .translationX(0).translationY(damage ? -gap * 2.8f : 0f)
+                    .translationX(0).translationY(damage ? -gap * 1.55f : 0f)
                     .setDuration(damage || streak ? 175 : 136)
                     .setInterpolator(damage ? Ui.EASE : POP).start();
         }
@@ -114,7 +114,7 @@ final class BattleMessage extends LinearLayout {
 
     private void fade() {
         if (Ui.motion(getContext())) {
-            animate().alpha(0f).translationY(damage ? -gap * 4f : -gap).setDuration(90)
+            animate().alpha(0f).translationY(damage ? -gap * 2.1f : -gap).setDuration(90)
                     .setInterpolator(Ui.EASE)
                     .withEndAction(this::hideNow).start();
         } else hideNow();
@@ -146,13 +146,27 @@ final class BattleMessage extends LinearLayout {
     }
 
     void place(int width, int height, List<BattleMessage> messages,
-               int questionTop, int questionBottom, int hitY, int leftCenter, int rightCenter) {
+               int questionTop, int questionBottom, int hitY, int leftCenter, int rightCenter,
+               int comboBottom) {
         if (getVisibility() != VISIBLE) return;
         int w = getMeasuredWidth(), h = getMeasuredHeight();
         int left = Math.max(gap, Math.min(width - w - gap, Math.round(width * x / 100f) - w / 2));
         int top = Math.max(gap, Math.min(height - h - gap, Math.round(height * y / 100f) - h / 2));
         // 只有默认位置跟随题目和敌人。手动指定的位置始终使用已保存的中心坐标。
         if (x == Positions.defaultX(anchor) && y == Positions.defaultY(anchor)) {
+            // In quick mode the combo meter sits below the last choice. Use the space
+            // above the verdict for streaks instead of obscuring a highlighted answer.
+            if (streak && top < comboBottom + gap) {
+                if (rightCenter == 0 && hitY > 0 && comboBottom + 2 * gap + h <= height) {
+                    top = comboBottom + gap;
+                } else {
+                    top = Math.max(gap, (hitY == 0 ? height / 8 : 5 * gap) - h / 2);
+                }
+            }
+            // 击败和升级提示留在关卡标题行，避免压住敌人身上的伤害飘字。
+            if (Positions.ANCHOR_TOAST.equals(anchor) && hitY > 0) {
+                top = Math.max(gap, Math.min(top, (hitY - 5 * gap - h) / 2));
+            }
             if (damage && hitY > 0) top = Math.max(gap, Math.min(height - h - gap, hitY - h / 2));
             if (damage && leftCenter > 0) left = Math.max(gap, leftCenter - w / 2);
             if (main && rightCenter > 0) {

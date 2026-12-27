@@ -174,6 +174,14 @@ final class BattleEffects extends View {
         else invalidate();
     }
 
+    @Override protected void onSizeChanged(int w, int h, int oldWidth, int oldHeight) {
+        // If the board rotates mid-flight, settle the confirmed hit instead of drawing across
+        // the new question or targeting the old portrait coordinates.
+        if (oldWidth > 0 && oldHeight > 0 && (shotAt != 0 || burstAt != 0 || pending != null)) {
+            clear(true);
+        }
+    }
+
     @Override protected void onDetachedFromWindow() {
         clear(false);
         super.onDetachedFromWindow();

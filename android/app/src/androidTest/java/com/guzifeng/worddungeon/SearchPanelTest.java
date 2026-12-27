@@ -294,13 +294,13 @@ public class SearchPanelTest {
         assertTrue(v.isEnabled() && v.performClick());
     }
 
-    private static boolean listReady(MainActivity a) {
+    static boolean listReady(MainActivity a) {
         return list(a) != null && list(a).getChildCount() > 0;
     }
 
-    private static ListView list(MainActivity a) { return (ListView) find(a.root(), ListView.class); }
-    private static EditText input(MainActivity a) { return (EditText) find(a.root(), EditText.class); }
-    private static SearchPanelView panel(MainActivity a) {
+    static ListView list(MainActivity a) { return (ListView) find(a.root(), ListView.class); }
+    static EditText input(MainActivity a) { return (EditText) find(a.root(), EditText.class); }
+    static SearchPanelView panel(MainActivity a) {
         return (SearchPanelView) find(a.root(), SearchPanelView.class);
     }
 

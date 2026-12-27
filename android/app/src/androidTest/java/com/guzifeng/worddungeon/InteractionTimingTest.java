@@ -7,6 +7,7 @@ import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 
 import androidx.test.core.app.ActivityScenario;
@@ -38,7 +39,7 @@ import static org.junit.Assert.*;
 import static org.junit.Assume.assumeTrue;
 
 /**
- * Opt in with -e measureUi navigation|campaign|quick|gestures|prefetch on a disposable emulator.
+ * Opt in with -e measureUi navigation|campaign|quick|search|gestures|prefetch on a disposable emulator.
  * Playing a round writes real answers. Default test runs never play a round.
  * Measures dispatch to first submitted frame, excluding system input and display latency.
  */
@@ -69,6 +70,7 @@ public class InteractionTimingTest {
                 case "navigation": navigation(); break;
                 case "quick": answers(true); break;
                 case "campaign": answers(false); break;
+                case "search": dictionary(); break;
                 case "gestures": skipAfterPause(); break;
                 case "prefetch": prefetchAcrossPauses(); break;
                 default: fail("Unknown measurement mode " + mode);
@@ -206,6 +208,40 @@ public class InteractionTimingTest {
             change("关于", "怎么玩");
             change("学习", "每日目标");
             back();
+        }
+    }
+
+    /** Time the first move that crosses the pull threshold, including view construction.
+     * Query time includes the debounce, worker, ranking and list layout. IME startup is separate. */
+    private void dictionary() throws InterruptedException {
+        for (String query : new String[] {"apple", "a", "tion"}) {
+            runner.runOnMainSync(() -> {
+                Rect rect = new Rect();
+                assertTrue(text("单词地下城").getGlobalVisibleRect(rect));
+                int[] origin = new int[2];
+                decor.getLocationOnScreen(origin);
+                x = rect.centerX() - origin[0];
+                y = rect.centerY() - origin[1];
+                touch(MotionEvent.ACTION_DOWN);
+            });
+            SystemClock.sleep(36);
+            measure(() -> {
+                y += 54 * decor.getResources().getDisplayMetrics().density;
+                touch(MotionEvent.ACTION_MOVE);
+            }, new Frame("pull", () -> SearchPanelTest.input(activity) != null));
+            runner.runOnMainSync(() -> touch(MotionEvent.ACTION_UP));
+            SystemClock.sleep(360);
+            measure(() -> SearchPanelTest.input(activity).setText(query),
+                    new Frame("search", () -> SearchPanelTest.listReady(activity)));
+            SystemClock.sleep(120);
+            tap(() -> ((ViewGroup) SearchPanelTest.list(activity).getChildAt(0)).getChildAt(0),
+                    new Frame("detail", () -> SearchPanelTest.panel(activity).isDetailOpen()));
+            measure(activity::onBackPressed, new Frame("list", () ->
+                    !SearchPanelTest.panel(activity).isDetailOpen() && SearchPanelTest.listReady(activity)));
+            SystemClock.sleep(180);
+            measure(activity::onBackPressed, new Frame("close", () ->
+                    SearchPanelTest.panel(activity) == null && text("单词地下城") != null));
+            SystemClock.sleep(200);
         }
     }
 
