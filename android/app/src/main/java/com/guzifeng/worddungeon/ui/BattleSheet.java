@@ -10,7 +10,7 @@ import android.widget.TextView;
 
 /** 战斗间歇共用的全屏面板。窄屏可纵向滚动，宽屏限制阅读行长。 */
 abstract class BattleSheet extends FrameLayout {
-    final LinearLayout panel;
+    final LinearLayout panel, head;
     final TextView subtitle;
     private final ScrollView scroll;
 
@@ -29,7 +29,7 @@ abstract class BattleSheet extends FrameLayout {
         panel.setPadding(dp(18), dp(24), dp(18), dp(24));
         scroll.addView(panel, new LayoutParams(-1, -2));
 
-        LinearLayout head = row();
+        head = row();
         head.addView(badge(icon, tint, 48));
         head.addView(space(12));
         LinearLayout labels = column();
@@ -49,18 +49,25 @@ abstract class BattleSheet extends FrameLayout {
         super.onMeasure(widthSpec, heightSpec);
     }
 
+    /** 选卡只移动标题，其余面板按原有方式整体入场。 */
+    View entranceView() { return panel; }
+
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         if (Ui.motion(getContext())) {
-            panel.setAlpha(.84f);
-            panel.setTranslationY(dp(7));
-            panel.animate().alpha(1f).translationY(0).setInterpolator(Ui.EASE)
+            View enter = entranceView();
+            enter.setAlpha(.84f);
+            enter.setTranslationY(dp(7));
+            enter.animate().alpha(1f).translationY(0).setInterpolator(Ui.EASE)
                     .setDuration(130).start();
         }
     }
 
     @Override protected void onDetachedFromWindow() {
-        panel.animate().cancel();
+        View enter = entranceView();
+        enter.animate().cancel();
+        enter.setAlpha(1);
+        enter.setTranslationY(0);
         super.onDetachedFromWindow();
     }
 

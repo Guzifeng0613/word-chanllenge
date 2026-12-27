@@ -1,17 +1,14 @@
 package com.guzifeng.worddungeon.ui;
 
-import android.animation.ValueAnimator;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.res.Configuration;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
-import android.view.animation.LinearInterpolator;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -32,7 +29,6 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Random;
 import java.util.Set;
 
 /** 本局战报。词汇回顾可滚动，退出和再战操作固定在底部。 */
@@ -41,17 +37,19 @@ public class ResultView extends FrameLayout {
     private final LinearLayout shell;
     private final ScrollView scroll;
     private final TextView again;
-    private ImageView badge, rewardsArrow;
+    private static final PathInterpolator POP = new PathInterpolator(.17f, .93f, .29f, 1.35f);
+    private ImageView badge, rewardsArrow, gift;
     private GoalDial gauge;
     private TextView headline, subhead, answers, comboValue, lastLabel, lastValue;
     private TextView essence, souls, streak, level, xp;
-    private LinearLayout rewardDetails;
+    private LinearLayout summaryPanel, rewardsPanel, rewardDetails;
     private View xpFill;
     private WordGroup learned, missed;
     private int badgeState = -1;
-    private Confetti confetti;
     private int runNumber;
-    private final Runnable celebrate = this::showConfetti;
+    private RewardFlash titleFlash, rewardsFlash;
+    private boolean pendingSummary, pendingRewards;
+    private float accuracyFill;
 
     public ResultView(Context c) {
         super(c);
@@ -64,9 +62,11 @@ public class ResultView extends FrameLayout {
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout body = column();
         body.setPadding(0, dp(16), 0, dp(6));
-        body.addView(summary());
+        summaryPanel = summary();
+        body.addView(summaryPanel);
         body.addView(spacer(12));
-        body.addView(rewards());
+        rewardsPanel = rewards();
+        body.addView(rewardsPanel);
         body.addView(spacer(12));
         body.addView(words());
         scroll.addView(body);
@@ -74,10 +74,12 @@ public class ResultView extends FrameLayout {
         LinearLayout controls = row();
         controls.setPadding(0, dp(8), 0, dp(14));
         TextView home = Ui.button(c, "返回主页", Ui.CARD, Ui.CYAN, true);
+        Ui.navigationButton(home);
         home.setOnClickListener(v -> act.show(MainActivity.Screen.HOME));
         controls.addView(home, share());
         controls.addView(spacer(10));
         again = Ui.button(c, "再来一局", Ui.BLUE, Ui.WHITE, true);
+        Ui.navigationButton(again);
         again.setOnClickListener(v -> act.show(MainActivity.Screen.BATTLE));
         controls.addView(again, share());
         shell.addView(controls);
@@ -107,10 +109,7 @@ public class ResultView extends FrameLayout {
         learned.bind(act.runNewWords);
         missed.bind(act.runWrongWords);
         again.setText(endless ? "再战深渊" : win ? "再来一局" : "再战一局");
-        if (win) {
-            Ui.vibrate(act, new long[]{0, 60, 50, 90, 60, 120});
-            if (Ui.motion(act)) post(celebrate);
-        }
+        if (win) Ui.vibrate(act, new long[]{0, 60, 50, 90, 60, 120});
         Sfx.play(act, win ? Sfx.WIN : Sfx.FAIL);
 
         // 使用本局快照结算，避免快速再战后读到下一局词魂和选卡数。
@@ -174,6 +173,7 @@ public class ResultView extends FrameLayout {
     private LinearLayout summary() {
         LinearLayout panel = panel();
         LinearLayout top = row();
+        top.setClipChildren(false);
         badge = new ImageView(act);
         badge.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         badge.setScaleType(ImageView.ScaleType.CENTER);
@@ -231,6 +231,7 @@ public class ResultView extends FrameLayout {
         int state = win ? 1 : 0;
         if (state != badgeState) {
             badgeState = state;
+            summaryPanel.setBackground(win ? Ui.gradient(22, 0xfffffaeb, 0xf6ffffff, 45) : Ui.glass(22));
             badge.setImageDrawable(new Symbol(win ? "trophy" : "shield", dp(28), win ? Ui.GOLD : Ui.CYAN));
             badge.setBackground(win ? Ui.gradient(18, 0xfffff2ce, 0xffffd581, 45)
                     : Ui.gradient(18, 0xffddf1ff, 0xffbfdcff, 45));
@@ -238,24 +239,28 @@ public class ResultView extends FrameLayout {
         headline.setText(heading);
         subhead.setText(note);
         gauge.setPercent(accuracy);
-        gauge.setProgress(accuracy / 100f);
+        accuracyFill = accuracy / 100f;
+        pendingSummary = Ui.motion(act);
+        // 数字从首帧起就是真实结果，只有圆环和徽章做短暂入场。
+        gauge.setProgress(pendingSummary && !isAttachedToWindow() ? 0 : accuracyFill);
         answers.setText(String.valueOf(questions));
         comboValue.setText(String.valueOf(maxCombo));
         lastLabel.setText(endless ? "击败敌人" : "新学词");
         lastValue.setText(String.valueOf(endless ? kills : act.runNewWords.size()));
     }
 
-    private View rewards() {
+    private LinearLayout rewards() {
         LinearLayout panel = panel();
         panel.setPadding(dp(17), dp(3), dp(17), dp(3));
         LinearLayout toggle = row();
         toggle.setMinimumHeight(dp(50));
-        toggle.addView(Ui.icon(act, "gift", 20, Ui.CYAN));
+        gift = Ui.icon(act, "gift", 21, Ui.CYAN);
+        toggle.addView(gift);
         toggle.addView(spacer(9));
         toggle.addView(Ui.text(act, "本局收获", 16, Ui.TXT, true), share());
         rewardsArrow = Ui.icon(act, "chevron", 17, Ui.MUT);
         toggle.addView(rewardsArrow);
-        Ui.pressable(toggle);
+        Ui.navigationButton(toggle);
         toggle.setOnClickListener(v -> setRewardsExpanded(rewardDetails.getVisibility() != VISIBLE, true));
         panel.addView(toggle);
 
@@ -278,6 +283,7 @@ public class ResultView extends FrameLayout {
         xpFill = progress[1];
         rewardDetails.addView(progress[0]);
         panel.addView(rewardDetails);
+        setRewardsExpanded(false, false);
         return panel;
     }
 
@@ -293,6 +299,8 @@ public class ResultView extends FrameLayout {
 
     private void setRewardsExpanded(boolean show, boolean animate) {
         boolean motion = animate && Ui.motion(act);
+        cancelRewardMotion();
+        gift.setColorFilter(show ? Ui.GOLD : Ui.CYAN);
         float rotation = show ? -90 : 90;
         View toggle = (View) rewardsArrow.getParent();
         toggle.setContentDescription(show ? "收起本局收获" : "展开本局收获");
@@ -302,15 +310,12 @@ public class ResultView extends FrameLayout {
         } else {
             rewardsArrow.setRotation(rotation);
         }
-        rewardDetails.animate().cancel();
         rewardDetails.setVisibility(show ? VISIBLE : GONE);
-        if (motion && show) {
-            rewardDetails.setAlpha(.72f);
+        pendingRewards = motion && show;
+        if (pendingRewards) {
+            rewardDetails.setAlpha(.80f);
             rewardDetails.setTranslationY(-dp(4));
-            rewardDetails.animate().alpha(1).translationY(0).setDuration(145).setInterpolator(Ui.EASE).start();
-        } else {
-            rewardDetails.setAlpha(1);
-            rewardDetails.setTranslationY(0);
+            rewardDetails.animate().alpha(1).translationY(0).setDuration(135).setInterpolator(Ui.EASE).start();
         }
     }
 
@@ -327,6 +332,7 @@ public class ResultView extends FrameLayout {
         cell.addView(top);
         cell.addView(spacer(3));
         TextView number = centered(value, 18, color, true);
+        cell.setClipChildren(false);
         cell.addView(number);
         parent.addView(cell, share());
         return number;
@@ -341,6 +347,11 @@ public class ResultView extends FrameLayout {
         level.setText(GameConfig.TITLE_NAMES[GameConfig.titleStage(lv)] + "  Lv." + lv);
         xp.setText(current + " / " + required + " XP");
         setExperience(current, required);
+        if (rewardDetails.isShown() && !pendingRewards && Ui.motion(act)) {
+            pop(essence, .88f, 0, 0);
+            pop(streak, .88f, 0, 12);
+            animateExperience();
+        }
     }
 
     private void setExperience(int current, int required) {
@@ -553,73 +564,78 @@ public class ResultView extends FrameLayout {
     private View spacer(int size) { return Ui.spacer(act, size); }
     private LinearLayout.LayoutParams share() { return new LinearLayout.LayoutParams(0, -2, 1); }
 
-    private void showConfetti() {
-        if (!isAttachedToWindow() || !Ui.motion(act)) return;
-        if (confetti == null) {
-            confetti = new Confetti(act);
-            addView(confetti, new LayoutParams(-1, -1));
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        // 此时徽章位置已知。返回本局错词回顾时不重新庆祝，也不等待动画才能操作。
+        if (pendingSummary) {
+            pendingSummary = false;
+            gauge.setProgress(accuracyFill);
+            if (Ui.motion(act)) {
+                if (titleFlash != null) titleFlash.cancel();
+                if (badgeState == 1) titleFlash = RewardFlash.shine(summaryPanel, badge, 0xffdc800e, 8);
+                pop(badge, .76f, badgeState == 1 ? -13 : -4, 0);
+            }
         }
-        confetti.play();
+        if (pendingRewards) {
+            pendingRewards = false;
+            if (!Ui.motion(act)) return;
+            rewardsFlash = RewardFlash.shine(rewardsPanel, gift, 0xffde8612, 5);
+            pop(gift, .78f, -12, 0);
+            pop(essence, .84f, 0, 0);
+            pop(souls, .84f, 0, 13);
+            pop(streak, .84f, 0, 26);
+            animateExperience();
+        }
+    }
+
+    private void animateExperience() {
+        xpFill.animate().cancel();
+        xpFill.setPivotX(0);
+        xpFill.setScaleX(.12f);
+        xpFill.animate().scaleX(1).setDuration(155).setInterpolator(Ui.EASE).start();
+    }
+
+    private static void pop(View v, float scale, float tilt, long delay) {
+        v.animate().cancel();
+        v.setScaleX(scale);
+        v.setScaleY(scale);
+        v.setRotation(tilt);
+        v.animate().scaleX(1).scaleY(1).rotation(0).setStartDelay(delay)
+                .setDuration(155).setInterpolator(POP).start();
+    }
+
+    private static void resetPose(View v) {
+        v.animate().cancel();
+        v.setScaleX(1);
+        v.setScaleY(1);
+        v.setRotation(0);
+    }
+
+    private void cancelRewardMotion() {
+        pendingRewards = false;
+        if (rewardsFlash != null) {
+            rewardsFlash.cancel();
+            rewardsFlash = null;
+        }
+        rewardDetails.animate().cancel();
+        rewardDetails.setAlpha(1);
+        rewardDetails.setTranslationY(0);
+        resetPose(gift);
+        resetPose(essence);
+        resetPose(souls);
+        resetPose(streak);
+        resetPose(xpFill);
     }
 
     @Override protected void onDetachedFromWindow() {
-        removeCallbacks(celebrate);
+        if (titleFlash != null) {
+            titleFlash.cancel();
+            titleFlash = null;
+        }
+        resetPose(badge);
+        cancelRewardMotion();
+        rewardsArrow.animate().cancel();
+        rewardsArrow.setRotation(rewardDetails.getVisibility() == VISIBLE ? -90 : 90);
         super.onDetachedFromWindow();
-    }
-
-    /** 胜利彩带用一个绘制层和一个有限时长的动画，避免每粒彩带触发一次布局。 */
-    private static final class Confetti extends View {
-        private static final int[] COLORS = {0xffffad36, 0xff329aff, 0xffab83eb, 0xff19bc91};
-        private static final int COUNT = 32;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float[] xs = new float[COUNT], delays = new float[COUNT], sizes = new float[COUNT];
-        private final ValueAnimator animator = ValueAnimator.ofFloat(0, 1);
-        private float phase;
-
-        Confetti(Context context) {
-            super(context);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            Random random = new Random();
-            for (int i = 0; i < COUNT; i++) {
-                xs[i] = random.nextFloat();
-                delays[i] = random.nextFloat() * .25f;
-                sizes[i] = Ui.dp(context, 2 + random.nextFloat() * 2);
-            }
-            animator.setDuration(1150);
-            animator.setInterpolator(new LinearInterpolator());
-            animator.addUpdateListener(a -> {
-                phase = a.getAnimatedFraction();
-                invalidate();
-                if (phase >= 1f) setVisibility(GONE);
-            });
-        }
-
-        void play() {
-            phase = 0;
-            setVisibility(VISIBLE);
-            animator.start();
-        }
-
-        @Override protected void onDraw(Canvas c) {
-            for (int i = 0; i < COUNT; i++) {
-                float t = (phase - delays[i]) / (1f - delays[i]);
-                if (t <= 0) continue;
-                float size = sizes[i];
-                float x = xs[i] * getWidth() + size * 4 * (float) Math.sin(8 * t + i);
-                float y = (.24f + .8f * t) * t * getHeight();
-                paint.setColor(COLORS[i % COLORS.length]);
-                paint.setAlpha((int) (215 * (1 - t * t)));
-                c.save();
-                c.rotate(620 * t + i * 31, x, y);
-                c.drawRoundRect(x - size, y - 1.6f * size, x + size, y + 1.6f * size, 2, 2, paint);
-                c.restore();
-            }
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            animator.cancel();
-            setVisibility(GONE);
-            super.onDetachedFromWindow();
-        }
     }
 }
