@@ -57,7 +57,7 @@ public class StatsView extends LibraryPage {
                 totals[i] = text("—", r == 0 ? 22 : 18, i == 2 ? Ui.BLUE : Ui.TXT, true);
                 totals[i].setGravity(Gravity.CENTER);
                 metric.addView(totals[i], lp(-1, -2));
-                metric.addView(text(names[i], 12, Ui.MUT, false));
+                metric.addView(centerText(names[i], 12, Ui.MUT, false));
                 row.addView(metric, stretch());
             }
             overview.addView(row);
@@ -227,8 +227,8 @@ public class StatsView extends LibraryPage {
             item.addView(details, stretch());
             LinearLayout score = column();
             score.setGravity(Gravity.END);
-            score.addView(text(accuracy(run.correct, run.questions), 15, Ui.TXT, true));
-            score.addView(text(date.format(new Date(run.ts * 1000L)), 12, Ui.MUT, false));
+            score.addView(text(accuracy(run.correct, run.questions), 15, Ui.TXT, true), lp(-2, -2));
+            score.addView(text(date.format(new Date(run.ts * 1000L)), 12, Ui.MUT, false), lp(-2, -2));
             item.addView(score);
             latest.addView(item);
         }

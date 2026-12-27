@@ -139,7 +139,7 @@ public class PositionEditorView extends LibraryPage {
         row.addView(minus, lp(dp(42), dp(44)));
         LinearLayout middle = column();
         middle.setGravity(Gravity.CENTER);
-        middle.addView(text(horizontal ? "横向 X" : "纵向 Y", 11, Ui.MUT, false));
+        middle.addView(centerText(horizontal ? "横向 X" : "纵向 Y", 11, Ui.MUT, false));
         TextView value = text("", 14, Ui.TXT, true);
         value.setGravity(Gravity.CENTER);
         if (horizontal) xValue = value; else yValue = value;

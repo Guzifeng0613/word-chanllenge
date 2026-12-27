@@ -157,8 +157,8 @@ public class SettingsView extends LibraryPage {
             item.setGravity(Gravity.CENTER);
             item.setMinimumHeight(dp(54));
             item.setBackground(Ui.card(12, Ui.BG_PILL, 0, 0));
-            item.addView(text(names[i], 13, Ui.BLUE, true));
-            item.addView(text(date, 11, Ui.MUT, false));
+            item.addView(centerText(names[i], 13, Ui.BLUE, true));
+            item.addView(centerText(date, 11, Ui.MUT, false));
             Ui.pressable(item);
             item.setOnClickListener(v -> saveDate(date));
             if (i > 0) choices.addView(gap(6));
@@ -362,11 +362,14 @@ public class SettingsView extends LibraryPage {
         LinearLayout identity = group(body);
         identity.setGravity(Gravity.CENTER_HORIZONTAL);
         identity.addView(gap(8));
-        identity.addView(iconTile("book", Ui.BLUE));
+        View emblem = Ui.icon(act, "book", 34, Ui.WHITE);
+        emblem.setPadding(dp(13), dp(13), dp(13), dp(13));
+        emblem.setBackground(Ui.gradient(16, 0xFF379AFF, Ui.CYAN, 45));
+        identity.addView(emblem, lp(dp(60), dp(60)));
         identity.addView(gap(10));
-        identity.addView(text("单词地下城", 22, Ui.TXT, true));
+        identity.addView(centerText("单词地下城", 22, Ui.TXT, true));
         identity.addView(gap(4));
-        identity.addView(text("版本 " + BuildConfig.VERSION_NAME, 13, Ui.MUT, false));
+        identity.addView(centerText("版本 " + BuildConfig.VERSION_NAME, 13, Ui.MUT, false));
         identity.addView(gap(8));
         LinearLayout how = group(body);
         section(how, "sword", "怎么玩", null);
