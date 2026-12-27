@@ -357,9 +357,14 @@ public class InteractionTimingTest {
             // Stop at a spelling question or layer boundary. Do not change the quiz sequence.
             if (!onUi(() -> asking() && !"spell".equals(((JSONObject) state("quiz")).optString("qtype")))) break;
             boolean right = i % 4 != 1;
-            tap(() -> option(right),
-                    new Frame("impact", () -> (boolean) state("impactStarted")),
-                    new Frame("verdict", () -> ((View) state("feedback")).isShown()));
+            Frame contact = new Frame("impact", () -> (boolean) state("impactStarted"));
+            Frame verdict = new Frame("verdict", () -> ((View) state("feedback")).isShown());
+            if (!quick && right) {
+                tap(() -> option(true), contact, verdict, new Frame("strike", () ->
+                        ((View) state("damagePop")).isShown()));
+            } else {
+                tap(() -> option(right), contact, verdict);
+            }
             if (!onUi(() -> activity.screen() == Screen.BATTLE && state("feedbackAction") != null)) break;
             tap(() -> text("点按继续"), new Frame("skip", () ->
                     activity.screen() != Screen.BATTLE || asking() || state("overlayView") != null));

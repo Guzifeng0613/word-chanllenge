@@ -58,7 +58,11 @@ public class BattleView extends FrameLayout {
     private final Runnable autoAdvance = this::advanceFeedback;
     private long feedbackDeadline, feedbackRemaining, lastSkipAt;
     private float touchX, touchY, skipX, skipY;
-    private boolean consumeTap;
+    private boolean consumeTap, releasing;
+    private float releaseX, releaseY;
+    private final android.animation.ValueAnimator deal = android.animation.ValueAnimator.ofFloat(0, 1);
+    private final android.animation.ValueAnimator kick = android.animation.ValueAnimator.ofFloat(0, 1);
+    private float recoil;
     private final int touchSlop;
     private double remainSec;
 
@@ -232,6 +236,16 @@ public class BattleView extends FrameLayout {
         controlsFlex = new View(c);
         controlsPanel.addView(controlsFlex, new LinearLayout.LayoutParams(-1, 0, 1f));
         buildPlayer();
+        deal.setDuration(178);
+        deal.setInterpolator(new android.view.animation.LinearInterpolator());
+        deal.addUpdateListener(a -> poseQuestion(a.getAnimatedFraction()));
+        kick.setInterpolator(new android.view.animation.LinearInterpolator());
+        kick.addUpdateListener(a -> {
+            float t = a.getAnimatedFraction();
+            float bounce = (float) Math.cos(t * 3.4f * Math.PI) * (1 - t) * (1 - t);
+            enemyCard.setTranslationX(-recoil * bounce);
+            enemyCard.setTranslationY(-.55f * recoil * bounce);
+        });
         effects = new BattleEffects(c);
         addView(effects, new LayoutParams(-1, -1));
 
@@ -276,7 +290,9 @@ public class BattleView extends FrameLayout {
         enemySummary = row();
         enemySummary.setPadding(dp(11), dpc(9), dp(12), dpc(9));
         portrait = new MonsterPortrait(c, "wordfiend");
-        int size = dp(compact ? 40 : 46);
+        int size = dp(compact ? 44 : 56);
+        enemySummary.setClipChildren(false);
+        enemySummary.setClipToPadding(false);
         enemySummary.addView(portrait, new LinearLayout.LayoutParams(size, size));
         enemySummary.addView(spacer(10));
         LinearLayout health = column();
@@ -288,7 +304,7 @@ public class BattleView extends FrameLayout {
         health.addView(line);
         health.addView(spacer(6));
         enemyHp = new HpBar(c, Ui.RED, Ui.BG_PILL);
-        health.addView(enemyHp, new LinearLayout.LayoutParams(-1, dp(6)));
+        health.addView(enemyHp, new LinearLayout.LayoutParams(-1, dp(7)));
         enemySummary.addView(health, weight());
         enemySummary.addView(spacer(14));
         detailsLabel = Ui.text(c, "", 13, Ui.BLUE, true);
@@ -473,6 +489,8 @@ public class BattleView extends FrameLayout {
         controlsPanel.setPadding(0, split ? 0 : dp(compact ? 8 : 12), 0, 0);
         content.setPadding(dp(16), shortHeight ? 0 : dp(6), dp(16), shortHeight ? dp(4) : dp(10));
         enemyGap.getLayoutParams().height = shortHeight ? dp(5) : dp(compact ? 10 : 14);
+        int avatar = dp(shortHeight ? 40 : compact ? 44 : 56);
+        portrait.getLayoutParams().width = portrait.getLayoutParams().height = avatar;
         int edge = shortHeight ? dp(4) : dpc(9);
         enemySummary.setPadding(dp(11), edge, dp(12), edge);
         int pad = shortHeight ? dp(6) : dpc(13);
@@ -620,6 +638,7 @@ public class BattleView extends FrameLayout {
         Runnable next = feedbackAction;
         feedbackAction = null;
         main.removeCallbacks(autoAdvance);
+        stopStrike(true);
         feedback.hideNow();
         damagePop.hideNow();
         comboHint.hideNow();
@@ -651,7 +670,14 @@ public class BattleView extends FrameLayout {
                 consumeTap = repeat || tappedAction != null || resolving;
             }
         }
-        if (!consumeTap) return super.dispatchTouchEvent(event);
+        if (!consumeTap) {
+            if (action != MotionEvent.ACTION_UP) return super.dispatchTouchEvent(event);
+            releaseX = event.getX();
+            releaseY = event.getY();
+            releasing = true;
+            try { return super.dispatchTouchEvent(event); }
+            finally { releasing = false; }
+        }
         if (action == MotionEvent.ACTION_POINTER_DOWN || Math.abs(touchX - event.getX()) > touchSlop
                 || Math.abs(touchY - event.getY()) > touchSlop) tappedAction = null;
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
@@ -728,6 +754,8 @@ public class BattleView extends FrameLayout {
     public void startRun() {
         // 新一局前清掉上一局悬挂的全部回调（计时/自动提交/题链/飘字），防旧回调串题
         main.removeCallbacksAndMessages(null);
+        stopStrike(false);
+        finishDeal();
         hideKeyboard();
         mode = act.mode;
         runId++;
@@ -1143,6 +1171,8 @@ public class BattleView extends FrameLayout {
     }
 
     private void showRetry(String message, Runnable action) {
+        stopStrike(false);
+        finishDeal();
         clock.stop();
         feedbackAction = null;
         main.removeCallbacks(autoAdvance);
@@ -1382,8 +1412,45 @@ public class BattleView extends FrameLayout {
         }
         clock.start(timed ? quiz.optDouble("timeLimit", 6) + bonusTime : 0);
         bonusTime = 0;
-        reveal(qbox);
-        reveal(answerArea);
+        if (Ui.motion(getContext())) {
+            deal.cancel();
+            poseQuestion(0f);
+            deal.start();
+        } else poseQuestion(1f);
+    }
+
+    /** Cards arrive in reading order on a single clock. Never fade out or disable a fresh answer. */
+    private void poseQuestion(float t) {
+        float travel = settle(Math.min(1f, t * 1.24f));
+        qbox.setTranslationY(dp(11) * travel);
+        qbox.setScaleX(1f - .037f * travel);
+        qbox.setScaleY(1f - .037f * travel);
+        qbox.setAlpha(1f - .23f * Math.max(0f, travel));
+        if (optionViews.isEmpty()) {
+            float rise = settle(t);
+            answerArea.setTranslationY(dp(13) * rise);
+            answerArea.setAlpha(1f - .20f * Math.max(0, rise));
+        } else {
+            answerArea.setTranslationY(0f);
+            answerArea.setAlpha(1f);
+            for (int i = 0; i < optionViews.size(); i++) {
+                float delay = .08f + .06f * Math.min(3, i);
+                float slide = settle(Math.min(1f, Math.max(0f, (t - delay) / .74f)));
+                View card = optionViews.get(i);
+                card.setTranslationY(dp(17) * slide);
+                card.setAlpha(1f - .26f * Math.max(0f, slide));
+            }
+        }
+    }
+
+    private static float settle(float t) {
+        return (1f - t) * (1f - t) * (1f - 1.95f * t);
+    }
+
+    private void finishDeal() {
+        if (!deal.isStarted()) return;
+        deal.cancel();
+        poseQuestion(1f);
     }
 
     private void reveal(View v) {
@@ -1672,13 +1739,10 @@ public class BattleView extends FrameLayout {
             int fill = correct ? 0xFFD7F9E7 : 0xFFFFE1E4;
             selected.setBackground(Ui.card(selected == spellInput ? 15 : 17, fill, 2, color));
             int[] center = location(selected);
-            effects.contact(center[0] - selected.getWidth() / 2f + dp(24), center[1], color);
+            effects.release(releasing ? releaseX : center[0], releasing ? releaseY : center[1],
+                    correct, attackTarget(combo + 1), combo + 1);
         } else {
             qbox.setBackground(questionWrong);
-        }
-        if (correct && portrait.isShown()) {
-            int[] point = location(portrait);
-            effects.charge(point[0], point[1]);
         }
         impactStarted = true;
     }
@@ -1688,6 +1752,7 @@ public class BattleView extends FrameLayout {
         answering = false;
         resolving = true;
         remainSec = clock.stop();
+        finishDeal();
         previewAnswer(answer, selected);
         try {
             // R2-A：暴击由卡驱动（默认 critChance=0），roll < critChance 则暴击；致命一击改 ×3
@@ -1740,6 +1805,7 @@ public class BattleView extends FrameLayout {
     }
 
     private void answerFailed() {
+        stopStrike(false);
         if (impactStarted) qbox.setBackground(questionGlass);
         impactStarted = false;
         if (submittedOption != null) {
@@ -1804,9 +1870,9 @@ public class BattleView extends FrameLayout {
                 // V13.31：首次3连击提示心流（整场一次）
                 if (!comboHintShown && combo == 3) {
                     comboHintShown = true;
-                    comboHint.show("再连 2 击进入心流", Ui.BLUE, 1000);
+                    comboHint.show("3 连击  ·  再连 2 击进入心流", Ui.PURPLE, 850);
                 }
-                if (combo % 5 == 0) showComboBanner(combo);
+                if (combo > 5 && combo % 5 == 0) showComboBanner(combo);
                 if (combo >= GameConfig.FLOW_BASE_COMBO) {
                     if (!flowOn) { flowOn = true; flowTier = 1; triggerFlow(); }
                     if (!"quick".equals(mode)) {
@@ -1877,7 +1943,12 @@ public class BattleView extends FrameLayout {
                 }
                 if ("quick".equals(mode)) {
                     boolean big = crit || wrongCnt > 0 || focusRevengeHit;
-                    impact(big ? Sfx.CRIT : Sfx.HIT);
+                    boolean emphatic = big || AttackPath.milestone(combo);
+                    View slot = attackTarget(combo);
+                    effects.confirm(slot, emphatic, false, combo, comboNum, animated -> {
+                        if (!paused) impact(emphatic ? Sfx.CRIT : Sfx.HIT);
+                        if (animated) pulse(slot);
+                    });
                     drawNextQuiz(true);
                 } else {
                     hitEnemy(damage, crit, wrongCnt > 0 || focusRevengeHit, soulGain);
@@ -1961,35 +2032,58 @@ public class BattleView extends FrameLayout {
         Ui.impact(getContext(), kind);
     }
 
-    /** 同一次判定更新数字、血条、受击动作和声音。动画不阻塞下一题或结算。 */
+    private View attackTarget(int nextCombo) {
+        if (!"quick".equals(mode)) return portrait;
+        return comboDots[Math.min(comboDots.length, Math.max(1, nextCombo)) - 1];
+    }
+
+    private void stopStrike(boolean settle) {
+        effects.clear(settle);
+        kick.cancel();
+        enemyCard.setTranslationX(0);
+        enemyCard.setTranslationY(0);
+    }
+
+    /** HP and progression are committed immediately. The shot owns only the visible reaction. */
     private void hitEnemy(int damage, boolean crit, boolean revenge, int soulGain) {
         int left = Math.max(0, enemy.optInt("hp", 0) - damage);
         int full = Math.max(1, enemy.optInt("maxHp", 100));
         try {
             enemy.put("hp", left);
         } catch (org.json.JSONException invalid) {
+            stopStrike(false);
             showRetry("无法刷新敌人", this::nextQuiz);
             return;
         }
         boolean defeated = left == 0;
-        boolean heavy = crit || revenge || defeated;
+        boolean heavy = crit || revenge || defeated || AttackPath.milestone(combo);
         int accent = crit || defeated ? Ui.GOLD : revenge ? Ui.PURPLE : Ui.RED;
-        impact(defeated ? Sfx.KILL : heavy ? Sfx.CRIT : Sfx.HIT);
+        boolean sacrifice = killViaSacrifice;
         float ratio = left / (float) full;
-        enemyHp.setRatio(ratio);
-        enemyHp.flashHit();
-        enemyHp.setCritical(ratio > 0 && ratio <= .30f);
-        hpNumTxt.setText(left + " / " + full);
-        hpNumTxt.setTextColor(Ui.RED);
-        pulse(hpNumTxt);
-        if (portrait.isShown()) {
-            int[] point = location(portrait);
-            effects.strike(point[0], point[1], heavy, defeated, accent);
-        }
-        portrait.strike(heavy, defeated);
-        damagePop.show((crit ? "暴击  " : revenge ? "复仇  " : "") + "−" + damage, accent, 395);
+        effects.confirm(portrait, heavy, defeated, combo, comboNum, animated -> {
+            enemyHp.setRatio(ratio);
+            enemyHp.setCritical(ratio > 0 && ratio <= .30f);
+            hpNumTxt.setText(left + " / " + full);
+            hpNumTxt.setTextColor(Ui.RED);
+            if (paused) return;
+            impact(defeated ? Sfx.KILL : heavy ? Sfx.CRIT : Sfx.HIT);
+            if (animated) {
+                enemyHp.flashHit();
+                pulse(hpNumTxt);
+                portrait.strike(heavy, defeated);
+                kick.cancel();
+                recoil = dp(defeated ? 8 : heavy ? 6 : 3.5f);
+                kick.setDuration(heavy ? 178 : 142);
+                kick.start();
+            }
+            String label = crit ? "暴击  " : revenge ? "复仇  " : "";
+            damagePop.show(label + "−" + damage, accent, heavy ? 480 : 390);
+            if (defeated) {
+                showFeed(sacrifice ? "献祭击杀 · 未获得词魂" : "击败敌人 · 词魂 +" + soulGain, Ui.GOLD);
+            }
+        });
         refreshGoal();
-        if (defeated) onKill(soulGain);
+        if (defeated) onKill();
         else drawNextQuiz(true);
     }
 
@@ -2027,8 +2121,7 @@ public class BattleView extends FrameLayout {
         playerHp.flashHit();
         if (heart.isShown()) {
             shake(heart, 135);
-            int[] center = location(heart);
-            effects.strike(center[0], center[1], false, false, Ui.RED);
+            effects.hurt(heart);
         }
     }
 
@@ -2054,7 +2147,7 @@ public class BattleView extends FrameLayout {
     }
 
     private void triggerFlow() {
-        showFlowBanner("进入心流", Ui.TEAL);
+        showFlowBanner("5 连击  ·  进入心流", Ui.TEAL);
         for (View slot : comboDots) pulse(slot);
     }
 
@@ -2085,23 +2178,17 @@ public class BattleView extends FrameLayout {
         if (tier <= flowTier) return;
         flowTier = tier;
         if (tier >= 3) {
-            showFlowBanner("心流沸腾 · 暴击 +5%", Ui.TEAL);
+            showFlowBanner(combo + " 连击  ·  暴击 +5%", Ui.TEAL);
         } else if (tier == 2) {
-            showFlowBanner("心流高涨", Ui.CYAN);
+            showFlowBanner(combo + " 连击  ·  心流高涨", Ui.CYAN);
         }
     }
 
-    private void onKill(int soulGain) {
+    private void onKill() {
         killsInRun++;
         bonusDamageMult = 1.0;   // 上一轮伤害增益作用于刚击杀的敌人，到此结算重置
         sacrificeBtn.setVisibility(INVISIBLE);
-        if (killViaSacrifice) {
-            // V12.9 献祭击杀：跳过答题、牺牲击杀词魂（基础与 magnet 差额都不发）
-            killViaSacrifice = false;
-            showFeed("献祭击杀 · 未获得词魂", Ui.MUT);
-        } else {
-            showFeed("击败敌人 · 词魂 +" + soulGain, Ui.GOLD);
-        }
+        killViaSacrifice = false;
         if ("campaign".equals(mode)) {
             if (!layerFinal) {
                 enc++;
@@ -2136,6 +2223,7 @@ public class BattleView extends FrameLayout {
 
     /** 关卡浮层不复用旧页面的输入焦点和倒计时。 */
     private void showSheet(BattleSheet sheet) {
+        stopStrike(false);
         if (overlayView != null) removeView(overlayView);
         for (BattleMessage message : messages) message.hideNow();
         content.setVisibility(INVISIBLE);
@@ -2431,7 +2519,7 @@ public class BattleView extends FrameLayout {
 
     private void pause(PauseCause cause) {
         if (paused || leaving || overlayView != null) return;
-        // 命中判定早于投射动画。最后一击已生效时直接等候结算。
+        // 最后一击已生效时直接等候结算。
         if (hp <= 0 || ("campaign".equals(mode) && layerFinal && layer >= GameConfig.LAYER_COUNT
                 && enemy != null && enemy.optInt("hp", 1) <= 0)) return;
         if (resolving) {
@@ -2439,6 +2527,8 @@ public class BattleView extends FrameLayout {
             return;
         }
         paused = true;
+        stopStrike(true);
+        finishDeal();
         if (feedbackAction != null) {
             main.removeCallbacks(autoAdvance);
             feedbackRemaining = Math.max(0, feedbackDeadline - SystemClock.uptimeMillis());
@@ -2576,6 +2666,8 @@ public class BattleView extends FrameLayout {
     @Override protected void onDetachedFromWindow() {
         runId++;
         leaving = true;
+        finishDeal();
+        stopStrike(false);
         feedbackAction = tappedAction = null;
         deferred = null;
         main.removeCallbacksAndMessages(null);

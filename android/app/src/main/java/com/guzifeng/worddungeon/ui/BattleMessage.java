@@ -2,6 +2,8 @@ package com.guzifeng.worddungeon.ui;
 
 import android.content.Context;
 import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.view.animation.OvershootInterpolator;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -13,7 +15,8 @@ import java.util.List;
 /** 按位置编辑器的中心坐标展示短消息，同时有多条时避让主反馈框。 */
 final class BattleMessage extends LinearLayout {
     private final String anchor;
-    private final boolean main, damage;
+    private static final OvershootInterpolator POP = new OvershootInterpolator(1.75f);
+    private final boolean main, damage, streak;
     private final TextView heading, detail;
     private final Runnable dismiss = this::fade;
     private final Rect target = new Rect();
@@ -25,6 +28,7 @@ final class BattleMessage extends LinearLayout {
         this.anchor = anchor;
         main = Positions.ANCHOR_FEEDBACK.equals(anchor);
         damage = Positions.ANCHOR_DMG.equals(anchor);
+        streak = Positions.ANCHOR_FLOW.equals(anchor) || Positions.ANCHOR_COMBO_HINT.equals(anchor);
         gap = Ui.dp(c, 6);
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER);
@@ -33,9 +37,15 @@ final class BattleMessage extends LinearLayout {
         int vertical = Ui.dp(c, main ? 11 : damage ? 3 : 8);
         setPadding(padding, vertical, padding, vertical);
         setElevation(Ui.dp(c, main ? 9 : 5));
-        setBackground(Ui.card(main ? 20 : 16, 0xFDFFFFFF, 1, Ui.WHITE));
-        heading = Ui.text(c, "", main ? 17 : damage ? 18 : 14, Ui.TXT, true);
+        if (streak) setBackground(Ui.gradient(22, 0xFF3339A0, 0xFF0272B6, 0));
+        else if (!damage) setBackground(Ui.card(main ? 20 : 16, 0xFDFFFFFF, 1, Ui.WHITE));
+        heading = Ui.text(c, "", main ? 17 : damage ? 21 : streak ? 15 : 14, Ui.TXT, true);
         heading.setGravity(Gravity.CENTER);
+        if (damage) {
+            heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD_ITALIC);
+            heading.setIncludeFontPadding(false);
+            heading.setPadding(0, 0, Ui.dp(c, 3), 0);
+        }
         if (main) {
             LinearLayout status = new LinearLayout(c);
             status.setGravity(Gravity.CENTER);
@@ -46,6 +56,14 @@ final class BattleMessage extends LinearLayout {
             next.setOnClickListener(v -> performClick());
             status.addView(next);
             addView(status);
+        } else if (streak) {
+            LinearLayout burst = new LinearLayout(c);
+            burst.setGravity(Gravity.CENTER);
+            burst.setBaselineAligned(false);
+            burst.addView(Ui.icon(c, "bolt", 20, 0xFFFFD55B));
+            heading.setPadding(Ui.dp(c, 5), 0, 0, 0);
+            burst.addView(heading);
+            addView(burst);
         } else addView(heading);
         detail = Ui.text(c, "", 14, Ui.TXT, false);
         detail.setGravity(Gravity.CENTER);
@@ -69,19 +87,26 @@ final class BattleMessage extends LinearLayout {
     void show(String text, String body, int color, long duration) {
         hideNow();
         heading.setText(text);
-        heading.setTextColor(color);
+        heading.setTextColor(damage || streak ? Ui.WHITE : color);
+        if (damage) {
+            int bright = color == Ui.GOLD ? 0xFFEA6C00 : color == Ui.PURPLE ? 0xFF9A56F0 : 0xFFEB4160;
+            setBackground(Ui.gradient(12, color, bright, 0));
+        }
         detail.setText(body);
         detail.setVisibility(body.isEmpty() ? GONE : VISIBLE);
         setVisibility(VISIBLE);
         if (Ui.motion(getContext())) {
-            setAlpha(main || damage ? .94f : .75f);
-            float scale = damage ? 1.21f : 1f;
+            setAlpha(main || damage ? .93f : .78f);
+            float scale = damage ? 1.34f : streak ? .74f : .96f;
             setScaleX(scale);
             setScaleY(scale);
-            setTranslationY(gap);
-            animate().alpha(1f).scaleX(1f).scaleY(1f)
-                    .translationY(damage ? -gap : 0f).setDuration(damage ? 145 : 95)
-                    .setInterpolator(Ui.EASE).start();
+            setTranslationX(damage ? -gap * 2.4f : 0f);
+            setTranslationY(damage ? 0 : gap);
+            setRotation(damage ? -11f : 0f);
+            animate().alpha(1f).scaleX(1f).scaleY(1f).rotation(damage ? -5f : 0f)
+                    .translationX(0).translationY(damage ? -gap * 2.8f : 0f)
+                    .setDuration(damage || streak ? 175 : 136)
+                    .setInterpolator(damage ? Ui.EASE : POP).start();
         }
         // 答题反馈与推进动作一起关闭，暂停或跳过不会留下另一个计时器。
         if (duration > 0) postDelayed(dismiss, duration);
@@ -89,7 +114,8 @@ final class BattleMessage extends LinearLayout {
 
     private void fade() {
         if (Ui.motion(getContext())) {
-            animate().alpha(0f).translationY(-gap).setDuration(85)
+            animate().alpha(0f).translationY(damage ? -gap * 4f : -gap).setDuration(90)
+                    .setInterpolator(Ui.EASE)
                     .withEndAction(this::hideNow).start();
         } else hideNow();
     }
@@ -101,7 +127,9 @@ final class BattleMessage extends LinearLayout {
         setAlpha(1);
         setScaleX(1);
         setScaleY(1);
+        setTranslationX(0);
         setTranslationY(0);
+        setRotation(0);
     }
 
     @Override protected void onDetachedFromWindow() {
