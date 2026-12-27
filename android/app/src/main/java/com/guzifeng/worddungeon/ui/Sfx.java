@@ -9,11 +9,7 @@ import android.media.AudioTrack;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * V11.8 游戏音效引擎：AudioTrack 实时合成短音效（正弦波 + 指数衰减包络），
- * 零外部音频资产、零权限。受设置页「打击音效」开关（wd_ui/sfx）与
- * 「音效音量」（wd_ui/vol_sfx，0–100）控制。全部短音 <300ms，异步播放不卡 UI。
- */
+/** 本地短音效。预热常用击打声，输出设备和 PCM 缓存只由音频工作线程访问。 */
 public final class Sfx {
 
     // 音效种类
@@ -29,51 +25,88 @@ public final class Sfx {
     public static final int TICK = 9;     // 倒计时滴答：短促高频
 
     private static final int SR = 22050;                 // 采样率
-    private static final ExecutorService POOL = Executors.newSingleThreadExecutor();
+    private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r ->
+            new Thread(() -> {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
+                r.run();
+            }, "wd-audio"));
+    private static final AudioTrack[] TRACKS = new AudioTrack[10];
+    private static final int[] IMPACTS = {HIT, HURT, CRIT, KILL, TICK};
+    private static volatile boolean active;
     private static final byte[][] CACHE = new byte[10][]; // 预生成 PCM 缓存
 
     private Sfx() {}
 
-    /** 播放指定音效（异步）。未开启音效开关时直接返回。 */
-    public static void play(Context c, int kind) {
+    private static float volume(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences("wd_ui", Context.MODE_PRIVATE);
+        if (!prefs.getBoolean("sfx", true)) return 0;
+        return Math.min(1f, prefs.getInt("vol_sfx", 85) / 100f);
+    }
+
+    /** Warm these while the first question loads, without delaying the transition. */
+    public static void prepare(Context context) {
+        if (volume(context) <= 0) return;
+        active = true;
+        for (int kind : IMPACTS) POOL.execute(() -> output(kind));
+    }
+
+    /** Separate static tracks allow a hit to interrupt a tick without waiting for it to finish. */
+    public static void play(Context context, int kind) {
+        if (context == null || kind < 0 || kind >= TRACKS.length) return;
+        float volume = volume(context);
+        if (volume <= 0) return;
+        active = true;
+        POOL.execute(() -> {
+            AudioTrack track = output(kind);
+            if (track == null) return;
+            try {
+                if (track.getPlayState() != AudioTrack.PLAYSTATE_STOPPED) track.stop();
+                track.setPlaybackHeadPosition(0);
+                track.setVolume(volume);
+                track.play();
+            } catch (RuntimeException unavailable) {
+                releaseTrack(kind);
+            }
+        });
+    }
+
+    private static AudioTrack output(int kind) {
+        if (TRACKS[kind] != null) return TRACKS[kind];
+        byte[] data = CACHE[kind];
+        if (data == null) CACHE[kind] = data = render(kind);
         try {
-            if (kind < 0 || kind >= CACHE.length) return;
-            if (c == null) return;
-            SharedPreferences sp = c.getSharedPreferences("wd_ui", Context.MODE_PRIVATE);
-            if (!sp.getBoolean("sfx", true)) return;   // 设置页「打击音效」开关
-            int vol = sp.getInt("vol_sfx", 85);
-            if (vol <= 0) return;
-            float v = Math.max(0.05f, Math.min(1f, vol / 100f));
-            POOL.execute(() -> {
-                AudioTrack track = null;
-                try {
-                    // Generate the first hit off the UI thread too. Only this worker touches CACHE.
-                    byte[] data = CACHE[kind];
-                    if (data == null) CACHE[kind] = data = render(kind);
-                    AudioAttributes attrs = new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build();
-                    AudioFormat format = new AudioFormat.Builder()
-                            .setSampleRate(SR)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build();
-                    track = new AudioTrack(attrs, format, Math.max(data.length, SR),
-                            AudioTrack.MODE_STATIC, android.media.AudioManager.AUDIO_SESSION_ID_GENERATE);
-                    track.write(data, 0, data.length);
-                    track.setVolume(v);
-                    track.play();
-                    Thread.sleep(Math.max(80, data.length * 1000L / 2 / SR + 20));
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                } catch (RuntimeException ignored) {
-                    // An unavailable audio output must not interrupt a round.
-                } finally {
-                    if (track != null) track.release();
-                }
-            });
-        } catch (Throwable ignore) {}
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            AudioFormat format = new AudioFormat.Builder()
+                    .setSampleRate(SR)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build();
+            AudioTrack track = new AudioTrack(attrs, format, data.length,
+                    AudioTrack.MODE_STATIC, android.media.AudioManager.AUDIO_SESSION_ID_GENERATE);
+            TRACKS[kind] = track;
+            if (track.write(data, 0, data.length) == data.length) return track;
+        } catch (RuntimeException unavailable) {
+            // A device without an available output can still run a round.
+        }
+        releaseTrack(kind);
+        return null;
+    }
+
+    private static void releaseTrack(int kind) {
+        AudioTrack track = TRACKS[kind];
+        TRACKS[kind] = null;
+        if (track != null) track.release();
+    }
+
+    public static void release() {
+        if (!active) return;
+        active = false;
+        POOL.execute(() -> {
+            for (int i = 0; i < TRACKS.length; i++) releaseTrack(i);
+        });
     }
 
     /** 合成指定音效的 16bit 单声道 PCM。 */
@@ -97,12 +130,29 @@ public final class Sfx {
             case TICK:  mix = tone(1200, 1200, 28, 0.55); break;
             default: return new byte[0];
         }
+        if (kind >= HIT && kind <= KILL) addImpact(mix, kind);
         byte[] out = new byte[mix.length * 2];
         for (int i = 0; i < mix.length; i++) {
             out[i * 2] = (byte) (mix[i] & 0xFF);
             out[i * 2 + 1] = (byte) ((mix[i] >> 8) & 0xFF);
         }
         return out;
+    }
+
+    /** 瞬态敲击和快速下落的低频主体。保留原有尾音，暴击的冲击稍重。 */
+    private static void addImpact(short[] samples, int kind) {
+        boolean heavy = kind == CRIT || kind == KILL;
+        double phase = 0;
+        int noise = 735;
+        for (int i = 0; i < samples.length; i++) {
+            double t = i / (double) SR;
+            phase += ((kind == HURT ? 78 : 108) + 260 * Math.exp(-130 * t)) / SR;
+            noise = 1664525 * noise + 1013904223;
+            double edge = noise / 2147483648d * Math.exp(-155 * t);
+            double body = Math.sin(2 * Math.PI * phase) * Math.exp(-(heavy ? 24 : 40) * t);
+            double mixed = samples[i] * .40 + (edge * .28 + body * (heavy ? .68 : .53)) * 32767;
+            samples[i] = (short) Math.max(-32767, Math.min(32767, mixed));
+        }
     }
 
     /** 正弦（可滑音）+ 指数衰减包络。 */

@@ -57,18 +57,18 @@ public final class Positions {
         return scene + "_" + anchor + "_" + axis;
     }
 
-    // ── 默认值：V14.8 按用户真机调校的远征套（X 均 50）──
+    // 默认位置避开中间的题干和选项，用户已保存的坐标优先。
     public static int defaultX(String anchor) {
         return 50;
     }
 
     public static int defaultY(String anchor) {
         switch (anchor) {
-            case ANCHOR_DMG: return 40;         // 伤害飘字（用户调校值）
-            case ANCHOR_SUMMON: return 40;      // 召唤横幅
-            case ANCHOR_FLOW: return 41;        // 心流横幅
-            case ANCHOR_COMBO_HINT: return 41;  // 心流引导
-            case ANCHOR_FEEDBACK: return 42;    // 答题反馈
+            case ANCHOR_DMG: return 13;
+            case ANCHOR_SUMMON: return 18;
+            case ANCHOR_FLOW:
+            case ANCHOR_COMBO_HINT: return 82;
+            case ANCHOR_FEEDBACK: return 25;
             case ANCHOR_TOAST: return 7;        // 顶部提示（贴顶）
             case ANCHOR_CONFIRM: return 50;     // 退出确认框（居中）
             default: return 50;

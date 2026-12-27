@@ -6,9 +6,6 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.AlphaAnimation;
-import android.view.animation.AnimationSet;
-import android.view.animation.TranslateAnimation;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
@@ -28,6 +25,7 @@ import com.guzifeng.worddungeon.ui.HomeView;
 import com.guzifeng.worddungeon.ui.TopToast;
 import com.guzifeng.worddungeon.ui.ResultView;
 import com.guzifeng.worddungeon.ui.SettingsView;
+import com.guzifeng.worddungeon.ui.Sfx;
 import com.guzifeng.worddungeon.ui.StatsView;
 import com.guzifeng.worddungeon.ui.Ui;
 import com.guzifeng.worddungeon.ui.WrongbookView;
@@ -360,23 +358,27 @@ public class MainActivity extends AppCompatActivity {
         }
         screen = target;
         if (target != Screen.BATTLE) wallpaper.setLayer(1);
-        if (!first) root.getChildAt(0).clearAnimation();
+        if (!first) root.getChildAt(0).animate().cancel();
         root.removeAllViews();
+        // Cached screens can be detached halfway through a transition.
+        next.setTranslationX(0);
+        next.setTranslationY(0);
+        next.setAlpha(1f);
         root.addView(next, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (target == Screen.SETTINGS && previous == Screen.HOME) settings.openLearning();
         refreshScreen();
         if (!first && Ui.motion(this)) {
-            int offset = Ui.dp(this, 14);
+            int offset = Ui.dp(this, 10);
             boolean vertical = target == Screen.BATTLE || target == Screen.RESULT;
-            AnimationSet transition = new AnimationSet(true);
-            transition.addAnimation(new AlphaAnimation(0.65f, 1f));
-            transition.addAnimation(new TranslateAnimation(vertical ? 0 : returning ? -offset : offset,
-                    0, vertical ? offset : 0, 0));
-            transition.setInterpolator(Ui.EASE);
-            transition.setDuration(returning ? 180 : 235);
-            next.startAnimation(transition);
+            next.setAlpha(.82f);
+            if (vertical) next.setTranslationY(offset);
+            else next.setTranslationX(returning ? -offset : offset);
+            next.animate().alpha(1f).translationX(0).translationY(0)
+                    .setDuration(returning ? 115 : 140).setInterpolator(Ui.EASE).start();
         }
+        if (target == Screen.BATTLE) Sfx.prepare(this);
+        else if (target == Screen.HOME) Sfx.release();
     }
 
     private void refreshScreen() {
@@ -409,8 +411,14 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (screen == Screen.BATTLE) Sfx.prepare(this);
+    }
+
     @Override protected void onPause() {
         if (screen == Screen.BATTLE && battle != null) battle.onHostPause();
+        Sfx.release();
         super.onPause();
     }
 

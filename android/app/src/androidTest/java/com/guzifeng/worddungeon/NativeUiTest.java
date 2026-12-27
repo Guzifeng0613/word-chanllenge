@@ -12,6 +12,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import com.guzifeng.worddungeon.core.GameConfig;
+import com.guzifeng.worddungeon.core.WordRec;
 import com.guzifeng.worddungeon.server.BackendRouter;
 import com.guzifeng.worddungeon.store.ProgressStore;
 import com.guzifeng.worddungeon.ui.RewardDrawView;
@@ -145,7 +146,10 @@ public class NativeUiTest {
                 if (!wasOn) click(a, "减少动态效果");
                 assertFalse(Ui.motion(a));
                 a.onBackPressed();
-                assertNull(a.root().getChildAt(0).getAnimation());
+                View page = a.root().getChildAt(0);
+                assertEquals(1f, page.getAlpha(), 0f);
+                assertEquals(0f, page.getTranslationX(), 0f);
+                assertEquals(0f, page.getTranslationY(), 0f);
             } finally {
                 if (hadKey) p.edit().putBoolean("reduce_motion", wasOn).apply();
                 else p.edit().remove("reduce_motion").apply();
@@ -257,6 +261,39 @@ public class NativeUiTest {
         // A scheduled word can become due while the two requests are running.
         assertTrue(due.getInt("learning_count") >= stats.getInt("due_learning"));
         assertTrue(due.getInt("review_count") >= stats.getInt("due_graduated"));
+    }
+
+    @Test public void singleWordWritesRefreshTheHomeAndReviewSnapshots() throws Exception {
+        // Keep this router private to the rollback transaction. Never publish a
+        // simulated word or answer to the running Activity.
+        ProgressStore store = ProgressStore.get(App.ctx());
+        SQLiteDatabase db = store.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            String word = "apple";
+            WordRec fresh = new WordRec();
+            fresh.due = System.currentTimeMillis() + 86400000;
+            store.upsertRec(word, fresh, System.currentTimeMillis() / 1000);
+            BackendRouter api = new BackendRouter(App.ctx());
+            int before = api.dispatch("/stats/daily", "GET", null).getInt("wrong_total");
+            JSONObject response = api.dispatch("/quiz/answer", "POST", new JSONObject()
+                    .put("word", word).put("answer", "wrong").put("qtype", "en2cn")
+                    .put("mode", "quick").put("quick_level", "hard").put("book", "gaokao"));
+            assertFalse(response.getBoolean("correct"));
+            WordRec missed = store.loadWord(word);
+            assertEquals(1, missed.wrongCount);
+            assertEquals(Integer.valueOf(1), missed.wrongBy.get("hard").get("en2cn"));
+            assertEquals(before + 1, api.dispatch("/stats/daily", "GET", null).getInt("wrong_total"));
+            api.dispatch("/wrongbook/review", "POST", new JSONObject()
+                    .put("word", word).put("remembered", true));
+            WordRec reviewed = store.loadWord(word);
+            assertTrue(reviewed.quickPass);
+            assertTrue(reviewed.wrongBy.isEmpty());
+            assertEquals(0, reviewed.wrongCount);
+            assertEquals(before, api.dispatch("/stats/daily", "GET", null).getInt("wrong_total"));
+        } finally {
+            db.endTransaction();
+        }
     }
 
     @Test public void finishCountsAsRunOnlyAndUnlocksClearedFloors() throws Exception {

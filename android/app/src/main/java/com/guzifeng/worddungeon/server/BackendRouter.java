@@ -2,6 +2,7 @@ package com.guzifeng.worddungeon.server;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.sqlite.SQLiteDatabase;
 
 import com.guzifeng.worddungeon.core.CardCatalog;
 import com.guzifeng.worddungeon.core.DamageCalc;
@@ -21,6 +22,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -39,6 +41,14 @@ public class BackendRouter {
     private final ProgressStore store;
     private final EnemyModel enemy;
     private final QuizEngine quizEngine;
+    // Accessed on App.DATA. Readers share the snapshot, writers fetch a separate
+    // row and publish it only after SQLite confirms the change.
+    private Map<String, WordRec> snapshot;
+
+    private Map<String, WordRec> progress() {
+        if (snapshot == null) snapshot = store.loadProgress();
+        return snapshot;
+    }
 
     public BackendRouter(Context ctx) {
         this.ctx = ctx;
@@ -53,7 +63,10 @@ public class BackendRouter {
     public JSONObject backup() throws Exception { return store.buildBackup(); }
 
     /** P1：恢复备份（事务替换；调用方需先弹确认框）。 */
-    public void restoreBackup(JSONObject o) throws Exception { store.restoreBackup(o); }
+    public void restoreBackup(JSONObject o) throws Exception {
+        store.restoreBackup(o);
+        snapshot = null;
+    }
 
     /** 分发：route 以 / 开头；method 仅 GET/POST。body 可为 null（GET 请求）。 */
     public JSONObject dispatch(String route, String method, JSONObject body) throws Exception {
@@ -111,7 +124,7 @@ public class BackendRouter {
         boolean enemyConfuse = b.optBoolean("enemy_confuse", false);
         RunState runState = RunState.fromJson(b.optJSONObject("run_state"));
 
-        Map<String, WordRec> progress = store.loadProgress();
+        Map<String, WordRec> progress = progress();
         long nowSec = System.currentTimeMillis() / 1000;
         int newToday = store.newToday(nowSec / 86400 * 86400);
 
@@ -179,10 +192,10 @@ public class BackendRouter {
         } else if ("form".equals(qtype)) {
             String truth = entry.x == null ? "" : entry.x.optString(formKey, "");
             isCorrect = !truth.isEmpty()
-                    && answer.trim().toLowerCase().equals(truth.trim().toLowerCase());
+                    && answer.trim().toLowerCase(Locale.ROOT).equals(truth.trim().toLowerCase(Locale.ROOT));
         } else {
             String correctVal = "en2cn".equals(qtype) ? entry.effM(book) : entry.w;
-            isCorrect = answer.trim().toLowerCase().equals(correctVal.trim().toLowerCase());
+            isCorrect = answer.trim().toLowerCase(Locale.ROOT).equals(correctVal.trim().toLowerCase(Locale.ROOT));
         }
 
         boolean fast = isCorrect && DamageCalc.isFast(qtype, timeLimit, remain);
@@ -192,8 +205,7 @@ public class BackendRouter {
         if (!isCorrect) runState.markWrong(word);
         else runState.correctOnce.put(word, true);   // V12.1：本局答对记录（单局冷却去重）
 
-        Map<String, WordRec> progress = store.loadProgress();
-        WordRec oldRec = progress.get(word);
+        WordRec oldRec = store.loadWord(word);
         String state = oldRec == null ? "NEW" : oldRec.state;
         // 复仇倍率用单局错过次数（V7.0 G.wrongCount[word]），非累计 wrong_count
         int runMisses = runState.runMisses(word);
@@ -288,24 +300,27 @@ public class BackendRouter {
         }
 
         double newTheta = SrsEngine.updateTheta(store.getTheta(), isCorrect, fast);
-        store.setTheta(newTheta);
         int intervalMin = (int) Math.max(1, (newRec.due - nowMs) / 60_000L);
-
-        progress.put(word, newRec);
-        store.upsertRec(word, newRec, nowSec);
-        store.insertAnswer(word, qtype, isCorrect, dmg, nowSec);
-        // V16.2 每日复习配额计数：历史到期词（非本局错词 replay）完成一次，递增当日复习计数。
-        // 本局错词的穿插巩固（runState.wrong 中）走 WRONG_REVIEW_GAP，不占每日配额。
-        if (wasDue && !runState.wrong.containsKey(word)) bumpReviewDone(prefs());
-
-        // XP 与成就（meta 已在伤害计算前读取，含祭坛等级）
         boolean isNewWord = oldRec == null;
         int xpGain = isCorrect ? (XP_CORRECT + (isNewWord ? XP_NEW_WORD : 0)) : 0;
-        if (isCorrect) {
-            addXp(meta, xpGain);
+        if (isCorrect) addXp(meta, xpGain);
+
+        // One answer is one durable transaction. Never advance the UI's snapshot
+        // or consume review quota if a write fails midway.
+        SQLiteDatabase db = store.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            store.setTheta(newTheta);
+            store.upsertRec(word, newRec, nowSec);
+            store.insertAnswer(word, qtype, isCorrect, dmg, nowSec);
+            checkAch(meta, combo);
+            store.saveMeta(meta);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
         }
-        checkAch(meta, combo);
-        store.saveMeta(meta);
+        if (snapshot != null) snapshot.put(word, newRec);
+        if (wasDue && !runState.wrong.containsKey(word)) bumpReviewDone(prefs());
 
         JSONObject out = new JSONObject();
         out.put("correct", isCorrect);
@@ -440,7 +455,7 @@ public class BackendRouter {
     }
 
     private JSONObject reviewDue(String book) throws Exception {
-        Map<String, WordRec> progress = store.loadProgress();
+        Map<String, WordRec> progress = progress();
         long nowMs = System.currentTimeMillis();
         long nowSec = nowMs / 1000;
         List<String> dl = SrsEngine.dueLearning(progress, nowMs);
@@ -465,7 +480,7 @@ public class BackendRouter {
     }
 
     private JSONObject wrongbook() throws Exception {
-        Map<String, WordRec> progress = store.loadProgress();
+        Map<String, WordRec> progress = progress();
         List<SrsEngine.WrongRow> rows = SrsEngine.wrongBook(progress);
         int hard = 0, easy = 0, nw = 0;
         JSONArray arr = new JSONArray();
@@ -508,8 +523,7 @@ public class BackendRouter {
     private JSONObject wrongbookReview(JSONObject b) throws Exception {
         String word = b.optString("word");
         boolean remembered = b.optBoolean("remembered", false);
-        Map<String, WordRec> progress = store.loadProgress();
-        WordRec rec = progress.get(word);
+        WordRec rec = store.loadWord(word);
         if (rec == null) rec = new WordRec();
         long nowSec = System.currentTimeMillis() / 1000;
 
@@ -531,6 +545,7 @@ public class BackendRouter {
             rec.due = System.currentTimeMillis() + 1440 * 60_000L;
         }
         store.upsertRec(word, rec, nowSec);
+        if (snapshot != null) snapshot.put(word, rec);
 
         JSONObject out = new JSONObject();
         out.put("word", word);
@@ -574,7 +589,7 @@ public class BackendRouter {
         int[] s = store.dailyStats(today0Sec);
         JSONObject meta = store.getMeta();
         int streak = meta.optInt("streak", 0);
-        Map<String, WordRec> progress = store.loadProgress();
+        Map<String, WordRec> progress = progress();
         long nowMs = System.currentTimeMillis();
         int dueLearning = SrsEngine.dueLearning(progress, nowMs).size();
         int dueGraduated = SrsEngine.dueGraduated(progress, nowMs).size();
@@ -721,7 +736,7 @@ public class BackendRouter {
 
     private JSONObject bookStats(String book) throws Exception {
         if (book == null) throw new RuntimeException("缺少 book 参数");
-        Map<String, WordRec> progress = store.loadProgress();
+        Map<String, WordRec> progress = progress();
         int total = 0, mastered = 0, seen = 0;
         for (WordEntry e : WordBank.get().words) {
             if (!e.inBook(book)) continue;
@@ -744,6 +759,7 @@ public class BackendRouter {
     /** 清空所有学习进度（设置页入口）。 */
     private JSONObject progressReset() throws Exception {
         store.resetAll();
+        snapshot = null;
         JSONObject out = new JSONObject();
         out.put("ok", true);
         return out;

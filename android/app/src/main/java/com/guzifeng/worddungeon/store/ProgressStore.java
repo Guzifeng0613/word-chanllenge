@@ -218,41 +218,55 @@ public class ProgressStore extends SQLiteOpenHelper {
         getWritableDatabase().update("users", v, "id=?", new String[]{String.valueOf(LOCAL_USER_ID)});
     }
 
-    /** 读取全部学习记录。 */
-    public Map<String, WordRec> loadProgress() {
-        Map<String, WordRec> out = new HashMap<>();
-        SQLiteDatabase db = getReadableDatabase();
-        Cursor c = db.rawQuery("SELECT word,state,step,graduated,stage,lapses,streak,wrong_count,due_ms,wrong_by,quick_pass " +
-                "FROM progress WHERE user_id=?", new String[]{String.valueOf(LOCAL_USER_ID)});
-        while (c.moveToNext()) {
-            WordRec r = new WordRec();
-            r.state = c.getString(1);
-            r.step = c.getInt(2);
-            r.graduated = c.getInt(3) == 1;
-            r.stage = c.getInt(4);
-            r.lapses = c.getInt(5);
-            r.streak = c.getInt(6);
-            r.wrongCount = c.getInt(7);
-            r.due = c.getLong(8);
-            r.quickPass = c.getInt(10) == 1;
-            try {
-                JSONObject wb = new JSONObject(c.getString(9));
-                for (String level : new String[]{"normal", "hard", "hell"}) {
-                    JSONObject lvl = wb.optJSONObject(level);
-                    if (lvl != null) {
-                        Map<String, Integer> row = new HashMap<>();
-                        for (String qt : new String[]{"judge", "en2cn", "cn2en", "spell"}) {
-                            row.put(qt, lvl.optInt(qt, 0));
-                        }
-                        r.wrongBy.put(level, row);
-                    }
-                }
-            } catch (Exception ignore) {
-            }
-            out.put(c.getString(0), r);
+    private static final String RECORDS = "SELECT word,state,step,graduated,stage,lapses,streak,"
+            + "wrong_count,due_ms,wrong_by,quick_pass FROM progress WHERE user_id=?";
+    private static final String LOCAL_ID = String.valueOf(LOCAL_USER_ID);
+    private static final String[] QUICK_TYPES = {"judge", "en2cn", "cn2en", "spell"};
+    private static final String[] LEVELS = {"normal", "hard", "hell"};
+
+    /** Only load the row that will be mutated. The primary key covers both predicates. */
+    public WordRec loadWord(String word) {
+        try (Cursor c = getReadableDatabase().rawQuery(RECORDS + " AND word=?",
+                new String[]{LOCAL_ID, word})) {
+            return c.moveToFirst() ? readRecord(c) : null;
         }
-        c.close();
-        return out;
+    }
+
+    public Map<String, WordRec> loadProgress() {
+        try (Cursor c = getReadableDatabase().rawQuery(RECORDS, new String[]{LOCAL_ID})) {
+            Map<String, WordRec> out = new HashMap<>(c.getCount() * 4 / 3 + 1);
+            while (c.moveToNext()) out.put(c.getString(0), readRecord(c));
+            return out;
+        }
+    }
+
+    private static WordRec readRecord(Cursor c) {
+        WordRec r = new WordRec();
+        r.state = c.getString(1);
+        r.step = c.getInt(2);
+        r.graduated = c.getInt(3) == 1;
+        r.stage = c.getInt(4);
+        r.lapses = c.getInt(5);
+        r.streak = c.getInt(6);
+        r.wrongCount = c.getInt(7);
+        r.due = c.getLong(8);
+        r.quickPass = c.getInt(10) == 1;
+        String raw = c.getString(9);
+        if (raw == null || raw.length() <= 2) return r;
+        try {
+            JSONObject errors = new JSONObject(raw);
+            for (String level : LEVELS) {
+                JSONObject values = errors.optJSONObject(level);
+                if (values == null) continue;
+                for (String type : QUICK_TYPES) {
+                    int n = values.optInt(type, 0);
+                    if (n > 0) r.wrongBy.computeIfAbsent(level, k -> new HashMap<>()).put(type, n);
+                }
+            }
+        } catch (org.json.JSONException ignored) {
+            // A damaged optional error breakdown must not hide the word's SRS state.
+        }
+        return r;
     }
 
     /** 写入/更新一条记录。 */
@@ -276,13 +290,15 @@ public class ProgressStore extends SQLiteOpenHelper {
         v.put("quick_pass", r.quickPass ? 1 : 0);
         try {
             JSONObject wb = new JSONObject();
-            for (String level : new String[]{"normal", "hard", "hell"}) {
+            for (String level : LEVELS) {
                 JSONObject row = new JSONObject();
                 Map<String, Integer> m = r.wrongBy.get(level);
-                for (String qt : new String[]{"judge", "en2cn", "cn2en", "spell"}) {
-                    row.put(qt, m == null ? 0 : m.getOrDefault(qt, 0));
+                if (m == null || m.isEmpty()) continue;
+                for (String qt : QUICK_TYPES) {
+                    int count = m.getOrDefault(qt, 0);
+                    if (count > 0) row.put(qt, count);
                 }
-                wb.put(level, row);
+                if (row.length() > 0) wb.put(level, row);
             }
             v.put("wrong_by", wb.toString());
         } catch (Exception ignore) {
@@ -294,7 +310,7 @@ public class ProgressStore extends SQLiteOpenHelper {
             v.put("user_id", LOCAL_USER_ID);
             v.put("word", word);
             v.put("created", nowSec);
-            db.insert("progress", null, v);
+            db.insertOrThrow("progress", null, v);
         }
     }
 
@@ -306,7 +322,7 @@ public class ProgressStore extends SQLiteOpenHelper {
         v.put("correct", correct ? 1 : 0);
         v.put("damage", damage);
         v.put("ts", nowSec);
-        getWritableDatabase().insert("answers", null, v);
+        getWritableDatabase().insertOrThrow("answers", null, v);
     }
 
     /** 今日首次引入的新词数。 */

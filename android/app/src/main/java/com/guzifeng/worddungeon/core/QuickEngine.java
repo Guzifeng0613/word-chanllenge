@@ -10,6 +10,7 @@ import java.util.Random;
  * 普通：高频优先、识别为主；困难：错词加权、进阶；地狱：拼写为主、拼写压轴。
  */
 public class QuickEngine {
+    private static final String[] TYPES = {"judge", "en2cn", "cn2en", "spell"};
     private final String level;     // normal / hard / hell
     private final int idx;          // 0 / 1 / 2
     private final WordBank bank;
@@ -54,7 +55,6 @@ public class QuickEngine {
     }
 
     public static boolean hasAnyError(WordRec rec) {
-        normWrongBy(rec);
         for (Map<String, Integer> row : rec.wrongBy.values()) {
             for (int v : row.values()) if (v > 0) return true;
         }
@@ -62,12 +62,13 @@ public class QuickEngine {
     }
 
     public static double errorBoost(WordRec rec) {
-        normWrongBy(rec);
+        if (rec.wrongBy.isEmpty()) return 0;
         double total = 0.0;
         for (int gi = 0; gi < 3; gi++) {
             Map<String, Integer> row = rec.wrongBy.get(GameConfig.QUICK_LEVELS[gi]);
+            if (row == null) continue;
             int qi = 0;
-            for (String qt : new String[]{"judge", "en2cn", "cn2en", "spell"}) {
+            for (String qt : TYPES) {
                 total += row.getOrDefault(qt, 0) * GameConfig.QUICK_LEVEL_FACTOR[gi]
                         * GameConfig.QUICK_QTYPE_FACTOR[qi];
                 qi++;
@@ -89,8 +90,7 @@ public class QuickEngine {
 
     /** V12.7.14 拼写门槛按档：normal/hard step≥3，hell step≥2（拼写压轴）；毕业后按复习题型。 */
     public boolean canSpell(WordRec rec, String word) {
-        if (word.length() > 8) return false;
-        if (rec == null) rec = new WordRec();
+        if (word.length() > 8 || rec == null) return false;
         if (rec.graduated) return "spell".equals(SrsEngine.typeForWord(rec));
         return rec.step >= (idx == 2 ? 2 : 3);
     }

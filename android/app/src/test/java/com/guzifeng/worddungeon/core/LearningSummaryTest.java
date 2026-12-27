@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class LearningSummaryTest {
     private static WordRec record(String state, int errors, boolean graduated, long due) {
@@ -37,6 +39,21 @@ public class LearningSummaryTest {
         items.put("future", record("MASTERED", 0, true, 101));
         assertEquals(Collections.singletonList("now"), SrsEngine.dueLearning(items, 100));
         assertEquals(Collections.singletonList("past"), SrsEngine.dueGraduated(items, 100));
+    }
+
+    @Test public void quickWeightsReadSparseCountersWithoutFillingEmptyLevels() {
+        WordRec clean = new WordRec();
+        assertEquals(0d, QuickEngine.errorBoost(clean), 0d);
+        assertFalse(QuickEngine.hasAnyError(clean));
+        assertTrue(clean.wrongBy.isEmpty());
+        WordRec sparse = new WordRec();
+        sparse.wrongBy.put("hard", Collections.singletonMap("spell", 2));
+        WordRec expanded = new WordRec();
+        QuickEngine.markQuickWrong(expanded, "hard", "spell");
+        QuickEngine.markQuickWrong(expanded, "hard", "spell");
+        assertEquals(QuickEngine.errorBoost(expanded), QuickEngine.errorBoost(sparse), 1e-8);
+        assertTrue(QuickEngine.hasAnyError(sparse));
+        assertEquals(1, sparse.wrongBy.size());
     }
 
     @Test public void profileBadgesAdvanceAtDisplayedThresholds() {

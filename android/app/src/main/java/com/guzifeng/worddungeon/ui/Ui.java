@@ -185,9 +185,29 @@ public final class Ui {
         float target = on ? dp(c, 18) : 0;
         knob.animate().cancel();
         if (track.isLaidOut() && motion(c)) {
-            knob.animate().translationX(target).setDuration(190).setInterpolator(EASE).start();
+            knob.animate().translationX(target).setDuration(130).setInterpolator(EASE).start();
         } else {
             knob.setTranslationX(target);
+        }
+    }
+
+    /** One short pulse per impact, never a repeating vibration or an animation delay. */
+    @SuppressWarnings("deprecation")
+    public static void impact(Context c, int kind) {
+        if (!c.getSharedPreferences("wd_ui", Context.MODE_PRIVATE).getBoolean("vibrate", true)) return;
+        Vibrator vibrator = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator == null || !vibrator.hasVibrator()) return;
+        boolean heavy = kind == Sfx.CRIT || kind == Sfx.KILL;
+        if (Build.VERSION.SDK_INT >= 29 && kind != Sfx.HURT) {
+            vibrator.vibrate(VibrationEffect.createPredefined(heavy
+                    ? VibrationEffect.EFFECT_HEAVY_CLICK : VibrationEffect.EFFECT_CLICK));
+            return;
+        }
+        long length = kind == Sfx.HURT ? 35 : heavy ? 24 : 13;
+        if (Build.VERSION.SDK_INT >= 26) {
+            vibrator.vibrate(VibrationEffect.createOneShot(length, heavy ? 240 : 145));
+        } else {
+            vibrator.vibrate(length);
         }
     }
 
@@ -231,19 +251,38 @@ public final class Ui {
     public static void pressable(View v) {
         v.setClickable(true);
         v.setFocusable(true);
-        v.setOnTouchListener((view, event) -> {
-            int action = event.getActionMasked();
-            if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_CANCEL
-                    && action != MotionEvent.ACTION_UP) return false;
-            boolean down = action == MotionEvent.ACTION_DOWN;
-            if (motion(view.getContext())) {
-                float scale = down ? 0.975f : 1f;
-                view.animate().scaleX(scale).scaleY(scale).setStartDelay(0)
-                        .setDuration(down ? 75 : 195).setInterpolator(down ? EASE : RELEASE).start();
-            } else {
-                view.setAlpha(down ? 0.76f : 1f);
+        v.setOnTouchListener(new View.OnTouchListener() {
+            private float alpha;
+            private boolean moving;
+
+            @Override public boolean onTouch(View view, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        // Apply the pressed state before the very next draw. Only the
+                        // release animates, so even a tap shorter than one frame responds.
+                        moving = motion(view.getContext());
+                        if (moving) {
+                            view.animate().cancel();
+                            view.setScaleX(.968f);
+                            view.setScaleY(.968f);
+                        } else {
+                            alpha = view.getAlpha();
+                            view.setAlpha(alpha * .74f);
+                        }
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (moving) {
+                            view.animate().scaleX(1f).scaleY(1f).setStartDelay(0)
+                                    .setDuration(125).setInterpolator(RELEASE).start();
+                        } else {
+                            view.setAlpha(alpha);
+                        }
+                        break;
+                    default: break;
+                }
+                return false;
             }
-            return false;
         });
     }
 }
