@@ -4,7 +4,6 @@ import android.content.Context;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -17,7 +16,7 @@ import java.util.concurrent.Callable;
 
 /** 设置、回顾和复习共用的轻量页面。标题栏固定，列表可独立滚动。 */
 abstract class LibraryPage extends LinearLayout {
-    private int revision;
+    private volatile int revision;
     final MainActivity act;
     final LinearLayout header;
 
@@ -46,10 +45,21 @@ abstract class LibraryPage extends LinearLayout {
 
     /** 一个页面只接收最后一次请求的结果，避免快速切换词书或统计周期时回跳。 */
     final <T> void load(Callable<T> query, Result<T> render, Runnable onError) {
+        submit(query, render, onError, false);
+    }
+
+    /** 已确认的写入不能因为切换页面而取消。 */
+    final <T> void write(Callable<T> change, Result<T> render, Runnable onError) {
+        submit(change, render, onError, true);
+    }
+
+    private <T> void submit(Callable<T> job, Result<T> render, Runnable onError, boolean writing) {
         int token = ++revision;
         App.DATA.execute(() -> {
+            // 过时的只读请求无需再占用串行数据队列。
+            if (!writing && token != revision) return;
             try {
-                T result = query.call();
+                T result = job.call();
                 act.main().post(() -> {
                     if (token == revision) render.accept(result);
                 });
@@ -72,6 +82,16 @@ abstract class LibraryPage extends LinearLayout {
         return sv;
     }
 
+    /** 原生进度条沿用同一组背景与填充，翻卡或切词书时仅调整占比。 */
+    static void setFraction(View fill, float fraction) {
+        LayoutParams params = (LayoutParams) fill.getLayoutParams();
+        float weight = Math.max(0f, Math.min(1f, fraction));
+        if (params.weight != weight) {
+            params.weight = weight;
+            fill.requestLayout();
+        }
+    }
+
     final void reveal(View target) {
         target.animate().cancel();
         if (!Ui.motion(act)) {
@@ -79,10 +99,10 @@ abstract class LibraryPage extends LinearLayout {
             target.setTranslationY(0f);
             return;
         }
-        target.setAlpha(.55f);
-        target.setTranslationY(dp(6));
-        target.animate().alpha(1f).translationY(0f).setDuration(185)
-                .setInterpolator(new DecelerateInterpolator(1.65f)).start();
+        target.setAlpha(.82f);
+        target.setTranslationY(dp(3));
+        target.animate().alpha(1f).translationY(0f).setDuration(135)
+                .setInterpolator(Ui.EASE).start();
     }
 
     final LinearLayout group(LinearLayout body) {

@@ -33,12 +33,15 @@ public class SettingsView extends LibraryPage {
     private static final String[] DIFF_NAMES = {"自适应", "全部", "简单", "中等", "困难"};
     private final SharedPreferences prefs;
     private final SegmentStrip tabs;
-    private final LinearLayout body;
+    private final LinearLayout[] panels = new LinearLayout[4];
+    private final java.util.Map<String, JSONObject> bookProgress = new java.util.HashMap<>();
+    private LinearLayout body;
     private final ScrollView scroller;
-    private int page = -1;
+    private int page;
     private SegmentStrip books, difficulty;
     private TextView scope, mastery, examDate;
-    private LinearLayout progress, examConfig;
+    private LinearLayout examConfig;
+    private View progress;
     private TextView profile, dailyText, wrongCount, badges, essence;
     private TextView about;
     private JSONObject bank;
@@ -46,7 +49,8 @@ public class SettingsView extends LibraryPage {
     public SettingsView(Context c) {
         super(c, "设置");
         prefs = c.getSharedPreferences("wd_ui", Context.MODE_PRIVATE);
-        body = column();
+        body = panels[0] = column();
+        learning();
         tabs = new SegmentStrip(c, new String[]{"学习", "体验", "数据", "关于"}, 0, i -> {
             open(i);
             refresh();
@@ -68,13 +72,17 @@ public class SettingsView extends LibraryPage {
     private void open(int i) {
         if (page == i) return;
         page = i;
-        body.removeAllViews();
-        switch (page) {
-            case 0: learning(); break;
-            case 1: preferences(); break;
-            case 2: records(); break;
-            default: about(); break;
+        scroller.removeAllViews();
+        body = panels[i];
+        if (body == null) {
+            body = panels[i] = column();
+            switch (i) {
+                case 1: preferences(); break;
+                case 2: records(); break;
+                case 3: about(); break;
+            }
         }
+        scroller.addView(body, new ScrollView.LayoutParams(-1, -2));
         scroller.scrollTo(0, 0);
     }
 
@@ -91,9 +99,10 @@ public class SettingsView extends LibraryPage {
         book.addView(gap(11));
         scope = text("", 13, Ui.TXT, true);
         book.addView(scope);
-        progress = column();
+        View[] track = Ui.bar(act, 0, Ui.BLUE, Ui.CYAN, 6);
+        progress = track[1];
         book.addView(gap(7));
-        book.addView(progress);
+        book.addView(track[0]);
         book.addView(gap(5));
         mastery = text("正在读取进度…", 12, Ui.MUT, false);
         book.addView(mastery);
@@ -212,7 +221,7 @@ public class SettingsView extends LibraryPage {
         toggle(play, "英英释义", "复习时偶尔根据英文释义选单词", "en2en_on", false, null);
         divider(play);
         slider(play, "答题反馈时长", "feedback_hold_ms", 500, 3000, 1000);
-        play.addView(text("范围 0.5 到 3 秒。需要读释义时会自动延长。", 12, Ui.MUT, false));
+        play.addView(text("0.5 到 3 秒，点按可跳过等待。", 12, Ui.MUT, false));
 
         LinearLayout audio = group(body);
         section(audio, "volume", "声音与触感", null);
@@ -260,6 +269,7 @@ public class SettingsView extends LibraryPage {
         sw.setFocusable(false);
         sw.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         row.addView(sw);
+        Ui.pressable(row);
         row.setOnClickListener(v -> {
             boolean next = !prefs.getBoolean(key, def);
             prefs.edit().putBoolean(key, next).apply();
@@ -286,8 +296,13 @@ public class SettingsView extends LibraryPage {
         bar.setProgressBackgroundTintList(ColorStateList.valueOf(Ui.LINE));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             private boolean dragging;
+            private int shown = -1;
             @Override public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                current.setText(formatValue(key, min + progress));
+                int units = max == 100 ? progress : (min + progress + 50) / 100;
+                if (units != shown) {
+                    current.setText(formatValue(key, min + progress));
+                    shown = units;
+                }
                 // 键盘与读屏无拖拽结束事件，需要即时保存。
                 if (fromUser && !dragging) prefs.edit().putInt(key, min + progress).apply();
             }
@@ -301,7 +316,9 @@ public class SettingsView extends LibraryPage {
     }
 
     private static String formatValue(String key, int value) {
-        return "vol_sfx".equals(key) ? value + "%" : String.format(Locale.US, "%.1f 秒", value / 1000f);
+        if ("vol_sfx".equals(key)) return value + "%";
+        int tenths = (value + 50) / 100;
+        return tenths / 10 + "." + tenths % 10 + " 秒";
     }
 
     private void records() {
@@ -347,13 +364,12 @@ public class SettingsView extends LibraryPage {
                 .setMessage("等级、经验、词书进度、错词本、成就、词魂和战绩将被清空。精华与已购买的永久祝福将保留。此操作无法撤销。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("确认清空", (d, which) -> {
-                    try {
-                        act.router().dispatch("/progress/reset", "POST", new JSONObject());
-                        refresh();
-                        Toast.makeText(act, "学习进度已清空", Toast.LENGTH_SHORT).show();
-                    } catch (Exception e) {
-                        Toast.makeText(act, "清空失败，请重试", Toast.LENGTH_SHORT).show();
-                    }
+                    bookProgress.clear();
+                    write(() -> act.router().dispatch("/progress/reset", "POST", new JSONObject()),
+                            result -> {
+                                refresh();
+                                Toast.makeText(act, "学习进度已清空", Toast.LENGTH_SHORT).show();
+                            }, () -> Toast.makeText(act, "清空失败，请重试", Toast.LENGTH_SHORT).show());
                 }).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Ui.RED);
     }
@@ -429,8 +445,12 @@ public class SettingsView extends LibraryPage {
         return status;
     }
 
+    @Override protected void onDetachedFromWindow() {
+        bookProgress.clear();
+        super.onDetachedFromWindow();
+    }
+
     public void refresh() {
-        if (page < 0) openLearning();
         if (act.router() != null && bank == null) {
             try { bank = act.router().dispatch("/bank/meta", "GET", null); }
             catch (Exception e) { bank = act.bankMeta; }
@@ -471,18 +491,25 @@ public class SettingsView extends LibraryPage {
         updateScope();
         String book = act.book;
         if (act.router() == null) return;
+        JSONObject cached = bookProgress.get(book);
+        if (cached != null) {
+            showBook(cached);
+            return;
+        }
         mastery.setText("正在读取进度…");
-        progress.removeAllViews();
-        progress.addView(Ui.bar(act, 0f, Ui.BLUE, Ui.BLUE, 6)[0]);
+        setFraction(progress, 0);
         load(() -> act.router().dispatch("/stats/book", "POST", new JSONObject().put("book", book)), bs -> {
-            if (page != 0 || !book.equals(act.book)) return;
-            int seen = bs.optInt("seen"), total = bs.optInt("total");
-            mastery.setText("已学 " + seen + " / " + total + "  ·  已掌握 " + bs.optInt("mastered") + " 词");
-            progress.removeAllViews();
-            progress.addView(Ui.bar(act, total > 0 ? seen / (float) total : 0, Ui.BLUE, Ui.CYAN, 6)[0]);
+            bookProgress.put(book, bs);
+            if (page == 0 && book.equals(act.book)) showBook(bs);
         }, () -> {
-            if (page == 0) mastery.setText("暂时无法读取进度，请重新进入设置");
+            if (page == 0 && book.equals(act.book)) mastery.setText("暂时无法读取进度，请重新进入设置");
         });
+    }
+
+    private void showBook(JSONObject stats) {
+        int seen = stats.optInt("seen"), total = stats.optInt("total");
+        mastery.setText("已学 " + seen + " / " + total + "  ·  已掌握 " + stats.optInt("mastered") + " 词");
+        setFraction(progress, total > 0 ? seen / (float) total : 0);
     }
 
     private void loadData() {
