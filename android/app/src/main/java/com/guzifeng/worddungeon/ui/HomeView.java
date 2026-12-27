@@ -45,8 +45,8 @@ public class HomeView extends LinearLayout {
     private final LinearLayout[] quickTabs = new LinearLayout[QUICK_LABELS.length];
     private final TextView[] goalValues = new TextView[RING_COLORS.length];
 
-    private LinearLayout header, scene, goals, goalRows, modeCard, config, quickOptions, launch, dock;
-    private TextView title, streak, xp, target, goalTitle, percent, review, configName, configDetail;
+    private LinearLayout header, scene, goals, goalRows, legend, modeCard, config, quickOptions, launch, dock;
+    private TextView name, title, streak, xp, target, goalTitle, percent, review, configName, configDetail;
     private TextView configDifficulty, launchText, wrongCount, achievementCount, error;
     private ImageView flame;
     private View xpFill, reviewRow, examCard;
@@ -91,39 +91,55 @@ public class HomeView extends LinearLayout {
             int inset = w < dp(360) ? dp(12) : dp(16);
             int gutter = Math.max(inset, (w - dp(split ? 1032 : 548)) / 2);
             int panel = split ? (w - 2 * gutter - dp(20)) / 2 : w - 2 * gutter;
-            int extra = Math.max(0, Math.min(dp(245), h - dp(split ? 358 : 626)));
-            int gap = dp(10) + extra / 24;
+            int extra = Math.max(0, Math.min(dp(245), h - dp(split ? 358 : 647)));
+            // 扣除系统栏后 568dp 高的设备仍能看到底栏，按钮最小 44dp。
+            float compact = split ? clamp((dp(362) - h) / (float) dp(48))
+                    : clamp((dp(642) - h) / (float) dp(74));
+            int gap = dp(10 - compact * 2) + extra / 24;
             int side = panel < dp(305) ? dp(12) : dp(17);
-            int top = dp(7) + extra / 19;
-            int art = Math.min(dp(109) + extra * 2 / 5, panel * 3 / 5);
+            int top = dp(7 - compact * 3) + extra / 19;
+            int art = Math.min(dp(109 - compact * 16) + extra * 2 / 5, panel * 3 / 5);
             body.setOrientation(split ? HORIZONTAL : VERTICAL);
-            body.setPadding(gutter, top, gutter, top + dp(4));
+            body.setPadding(gutter, top, gutter, dp(16 - compact * 6));
             overview.setLayoutParams(new LayoutParams(split ? 0 : -1, -2, split ? 1 : 0));
             LayoutParams right = new LayoutParams(split ? 0 : -1, -2, 1);
             right.leftMargin = split ? dp(20) : 0;
             right.topMargin = split ? 0 : gap;
             actions.setLayoutParams(right);
+            name.setMinHeight(dp(44 - compact * 5));
             header.setPadding(dp(3), 0, dp(3), gap / 2);
-            scene.setMinimumHeight(Math.max(dp(96), art));
-            scene.setPadding(side, dp(10), 0, dp(10));
+            scene.setMinimumHeight(Math.max(dp(93), art));
+            int skyInset = dp(10 - compact * 7);
+            scene.setPadding(side, skyInset, 0, skyInset);
             goals.setPadding(side, gap, side, 0);
-            goalRows.setPadding(0, dp(7) + extra / 30, 0, gap);
-            int diameter = Math.min(panel / 3, dp(85) + extra / 11);
+            goalRows.setPadding(0, dp(7 - compact * 3) + extra / 30, 0, gap);
+            for (int i = 0; i < legend.getChildCount(); i++) {
+                legend.getChildAt(i).setMinimumHeight(dp(28 - compact * 4));
+            }
+            reviewRow.setMinimumHeight(dp(48 - compact * 4));
+            int diameter = Math.min(panel / 3, dp(85 - compact * 10) + extra / 11);
             dial.setLayoutParams(new LayoutParams(diameter, diameter));
             modeCard.setPadding(side - dp(2), gap, side - dp(2), gap);
-            int rowHeight = dp(64) + extra / 13;
+            int rowHeight = dp(64 - compact * 10) + extra / 13;
             config.setMinimumHeight(rowHeight);
+            int cfgInset = dp(7 - compact * 3);
+            config.setPadding(dp(5), cfgInset, dp(2), cfgInset);
             quickOptions.setMinimumHeight(rowHeight);
-            dock.setPadding(dp(5), dp(5) + extra / 36, dp(5), dp(5) + extra / 36);
-            ((LayoutParams) dock.getLayoutParams()).topMargin = gap + dp(3);
+            quickOptions.setPadding(0, dp(3), 0, dp(3));
+            launch.setMinimumHeight(dp(50 - compact * 5));
+            int dockInset = dp(5 - compact) + extra / 36;
+            dock.setPadding(dp(5), dockInset, dp(5), dockInset);
+            for (int i = 0; i < dock.getChildCount(); i++) {
+                dock.getChildAt(i).setMinimumHeight(dp(58 - compact * 10));
+            }
+            ((LayoutParams) dock.getLayoutParams()).topMargin = gap + dp(3 - compact * 3);
         }
         super.onMeasure(widthSpec, heightSpec);
     }
 
     private void buildProfile() {
         header = row();
-        TextView name = text("单词地下城", 26, Ui.TXT, true);
-        name.setMinHeight(dp(44));
+        name = text("单词地下城", 26, Ui.TXT, true);
         name.setGravity(Gravity.CENTER_VERTICAL);
         header.addView(name, share());
         LinearLayout days = row();
@@ -183,11 +199,10 @@ public class HomeView extends LinearLayout {
         percent.setGravity(Gravity.CENTER);
         dial.addView(percent, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         goalRows.addView(dial);
-        LinearLayout legend = column();
+        legend = column();
         String[] labels = {"答题", "新学", "对局"};
         for (int i = 0; i < labels.length; i++) {
             LinearLayout line = row();
-            line.setMinimumHeight(dp(28));
             View dot = new View(act);
             dot.setBackground(Ui.pill(RING_COLORS[i], 0));
             line.addView(dot, new LayoutParams(dp(8), dp(8)));
@@ -201,11 +216,11 @@ public class HomeView extends LinearLayout {
         legendParams.leftMargin = dp(22);
         goalRows.addView(legend, legendParams);
         goals.addView(goalRows);
+        Ui.pressable(goals);
         goals.setOnClickListener(v -> open(MainActivity.Screen.STATS));
         card.addView(goals);
 
         LinearLayout footer = row();
-        footer.setMinimumHeight(dp(48));
         footer.setPadding(dp(16), dp(7), dp(14), dp(7));
         footer.setBackground(Ui.card(0, 0x155abbff, 0, 0));
         footer.addView(Ui.icon(act, "clock", 17, Ui.CYAN));
@@ -233,6 +248,7 @@ public class HomeView extends LinearLayout {
             tab.addView(Ui.icon(act, names[i], 18, Ui.MUT));
             tab.addView(spacer(5));
             tab.addView(text(MODE_LABELS[i], 14, Ui.MUT, true));
+            Ui.pressable(tab);
             tab.setOnClickListener(v -> {
                 if (modeIndex == index) return;
                 modeIndex = index;
@@ -251,7 +267,6 @@ public class HomeView extends LinearLayout {
         // 两种配置共享同一高度，切换快刷时不移动开始按钮。
         FrameLayout options = new FrameLayout(act);
         config = row();
-        config.setPadding(dp(5), dp(7), dp(2), dp(7));
         config.addView(Ui.icon(act, "book", 21, Ui.CYAN));
         config.addView(spacer(10));
         LinearLayout book = column();
@@ -270,15 +285,18 @@ public class HomeView extends LinearLayout {
         options.addView(config, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
 
         quickOptions = row();
-        quickOptions.setPadding(0, dp(6), 0, dp(6));
         String[] subtitles = {"高频优先", "错词加权", "拼写为主"};
         for (int i = 0; i < QUICK_LABELS.length; i++) {
             int index = i;
             LinearLayout level = column();
             level.setMinimumHeight(dp(48));
             level.setGravity(Gravity.CENTER);
-            level.addView(text(QUICK_LABELS[i], 14, Ui.TXT, true));
-            level.addView(text(subtitles[i], 11.5f, Ui.MUT, false));
+            TextView label = text(QUICK_LABELS[i], 14, Ui.TXT, true);
+            TextView subtitle = text(subtitles[i], 11.5f, Ui.MUT, false);
+            label.setGravity(Gravity.CENTER);
+            subtitle.setGravity(Gravity.CENTER);
+            level.addView(label);
+            level.addView(subtitle);
             Ui.pressable(level);
             level.setOnClickListener(v -> {
                 act.quickLevel = GameConfig.QUICK_LEVELS[index];
@@ -293,7 +311,6 @@ public class HomeView extends LinearLayout {
 
         launch = row();
         launch.setGravity(Gravity.CENTER);
-        launch.setMinimumHeight(dp(50));
         launch.setBackground(Ui.card(15, Ui.BLUE, 0, 0));
         launch.addView(Ui.icon(act, "play", 18, Ui.WHITE));
         launch.addView(spacer(7));
@@ -319,7 +336,6 @@ public class HomeView extends LinearLayout {
 
     private TextView destination(String icon, String title, String hint, int color, MainActivity.Screen screen) {
         LinearLayout item = row();
-        item.setMinimumHeight(dp(58));
         item.setGravity(Gravity.CENTER);
         item.addView(Ui.icon(act, icon, 22, color));
         item.addView(spacer(7));
