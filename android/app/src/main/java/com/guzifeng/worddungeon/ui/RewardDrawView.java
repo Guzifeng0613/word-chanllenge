@@ -2,9 +2,7 @@ package com.guzifeng.worddungeon.ui;
 
 import android.content.Context;
 import android.view.Gravity;
-import android.view.View;
 import android.view.animation.AccelerateInterpolator;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -26,6 +24,7 @@ public class RewardDrawView extends BattleSheet {
     }
 
     private final OnReward callback;
+    private static final AccelerateInterpolator FLIP_OUT = new AccelerateInterpolator();
     private final List<Card> cards = new ArrayList<>();
     private final TextView refresh;
     private boolean done, refreshing;
@@ -97,9 +96,10 @@ public class RewardDrawView extends BattleSheet {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        boolean animate = Ui.motion(getContext());
         for (int i = 0; i < cards.size(); i++) {
             Card card = cards.get(i);
-            if (Ui.motion(getContext())) {
+            if (animate) {
                 postDelayed(card.flip, 140L + 145L * i);
             } else {
                 card.reveal();
@@ -177,12 +177,12 @@ public class RewardDrawView extends BattleSheet {
         void flip() {
             if (done || !isAttachedToWindow()) return;
             Sfx.play(getContext(), Sfx.FLIP);
-            frame.animate().rotationX(90).setDuration(125).setInterpolator(new AccelerateInterpolator())
+            frame.animate().rotationX(90).setDuration(125).setInterpolator(FLIP_OUT)
                     .withEndAction(() -> {
                         reveal();
                         frame.setRotationX(-90);
                         frame.animate().rotationX(0).setDuration(190)
-                                .setInterpolator(new DecelerateInterpolator(1.4f)).start();
+                                .setInterpolator(Ui.EASE).start();
                     }).start();
         }
     }
