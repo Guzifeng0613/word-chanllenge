@@ -3,7 +3,6 @@ package com.guzifeng.worddungeon.ui;
 import android.content.Context;
 import android.view.Gravity;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -56,7 +55,7 @@ abstract class BattleSheet extends FrameLayout {
         if (Ui.motion(getContext())) {
             panel.setAlpha(0f);
             panel.setTranslationY(dp(14));
-            panel.animate().alpha(1f).translationY(0).setInterpolator(new DecelerateInterpolator(1.5f))
+            panel.animate().alpha(1f).translationY(0).setInterpolator(Ui.EASE)
                     .setDuration(240).start();
         }
     }

@@ -3,8 +3,6 @@ package com.guzifeng.worddungeon.ui;
 import android.content.Context;
 import android.graphics.Rect;
 import android.view.Gravity;
-import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -65,7 +63,7 @@ final class BattleMessage extends LinearLayout {
             setAlpha(0);
             setTranslationY(gap);
             animate().alpha(1f).translationY(0f).setDuration(150)
-                    .setInterpolator(new DecelerateInterpolator()).start();
+                    .setInterpolator(Ui.EASE).start();
         }
         postDelayed(dismiss, duration);
     }
@@ -92,6 +90,9 @@ final class BattleMessage extends LinearLayout {
 
     @Override protected void onMeasure(int w, int h) {
         int max = Math.min(Ui.dp(getContext(), 372), Math.max(0, MeasureSpec.getSize(w) - 4 * gap));
+        if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED) {
+            h = MeasureSpec.makeMeasureSpec(Math.max(0, MeasureSpec.getSize(h) - 2 * gap), MeasureSpec.AT_MOST);
+        }
         super.onMeasure(MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST), h);
     }
 
@@ -102,13 +103,19 @@ final class BattleMessage extends LinearLayout {
         int top = Math.max(gap, Math.min(height - h - gap, Math.round(height * y / 100f) - h / 2));
         target.set(left, top, left + w, top + h);
         int upper = top, lower = top;
-        for (BattleMessage other : messages) {
-            if (other == this) break;
-            if (other.getVisibility() != VISIBLE) continue;
-            Rect prior = other.target;
-            if (prior.left >= target.right || target.left >= prior.right) continue;
-            if (upper < prior.bottom + gap && upper + h > prior.top - gap) upper = prior.top - h - gap;
-            if (lower < prior.bottom + gap && lower + h > prior.top - gap) lower = prior.bottom + gap;
+        // 用户的锚点顺序不固定。向上或向下移动后，再检查是否碰到了较早放置的消息。
+        for (int pass = 0; pass < messages.size(); pass++) {
+            int oldUpper = upper, oldLower = lower;
+            for (int i = 0; i < messages.size(); i++) {
+                BattleMessage other = messages.get(i);
+                if (other == this) break;
+                if (other.getVisibility() != VISIBLE) continue;
+                Rect prior = other.target;
+                if (prior.left >= target.right || target.left >= prior.right) continue;
+                if (upper < prior.bottom + gap && upper + h > prior.top - gap) upper = prior.top - h - gap;
+                if (lower < prior.bottom + gap && lower + h > prior.top - gap) lower = prior.bottom + gap;
+            }
+            if (oldUpper == upper && oldLower == lower) break;
         }
         target.offsetTo(left, upper >= gap ? upper : lower + h <= height - gap ? lower : top);
         layout(target.left, target.top, target.right, target.bottom);

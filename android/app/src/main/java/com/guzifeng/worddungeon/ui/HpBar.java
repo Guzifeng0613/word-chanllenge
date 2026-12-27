@@ -5,7 +5,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 
 /** 仅重绘自身的圆角血条。血量、受击和濒死提示共用一次短动画。 */
 public class HpBar extends View {
@@ -22,7 +21,7 @@ public class HpBar extends View {
         this.fg = fg;
         this.bg = bg;
         change.setDuration(220);
-        change.setInterpolator(new DecelerateInterpolator(1.3f));
+        change.setInterpolator(Ui.EASE);
         change.addUpdateListener(a -> {
             float p = a.getAnimatedFraction();
             ratio = from + (target - from) * p;
