@@ -77,6 +77,28 @@ public class SearchPanelTest {
         });
     }
 
+    @Test public void pullStartingOnDailyProgressOrStartCancelsTheUnderlyingClick() {
+        for (String key : new String[]{"今日进度", "答题", "开始远征"}) {
+            await(a -> find(a.root(), "答题") != null && !a.root().isLayoutRequested());
+            app.onActivity(a -> {
+                HomeView home = (HomeView) find(a.root(), HomeView.class);
+                View target = find(home, key);
+                if (target == null && "今日进度".equals(key)) target = find(home, "今日达标");
+                if (target == null && "开始远征".equals(key)) {
+                    target = find(home, "开始快刷");
+                    if (target == null) target = find(home, "开始无尽");
+                }
+                Rect start = bounds(home, target);
+                drag(home, start.centerX(), start.centerY(), 0, Ui.dp(a, 64));
+                assertNotNull(key, panel(a));
+                assertEquals(MainActivity.Screen.HOME, a.screen());
+                a.onBackPressed();
+                assertNull(panel(a));
+                assertEquals(MainActivity.Screen.HOME, a.screen());
+            });
+        }
+    }
+
     @Test public void shortcutAndSearchFieldFitSmallScreensInBothOrientations() {
         app.onActivity(a -> {
             HomeView home = new HomeView(a);

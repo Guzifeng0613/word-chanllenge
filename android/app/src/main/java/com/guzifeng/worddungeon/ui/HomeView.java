@@ -12,7 +12,6 @@ import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -93,29 +92,10 @@ public class HomeView extends LinearLayout {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        boolean eligible = false;
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && !scroll.canScrollVertically(-1)) {
-            float x = event.getX() - body.getLeft();
-            float y = event.getY() - body.getTop() + scroll.getScrollY();
-            // 顶栏上的按钮和标题均可下拉。下方只在留白处响应，保留模式、开始等操作。
-            boolean top = x >= overview.getLeft() && x < overview.getRight()
-                    && y < overview.getTop() + header.getBottom() + dp(12);
-            eligible = top || !overAction(body, x, y);
-        }
-        return pull.dispatch(event, eligible);
-    }
-
-    private static boolean overAction(View v, float x, float y) {
-        if (v.isClickable()) return true;
-        if (!(v instanceof ViewGroup)) return false;
-        ViewGroup group = (ViewGroup) v;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
-            if (child.getVisibility() == VISIBLE && x >= child.getLeft() && x < child.getRight()
-                    && y >= child.getTop() && y < child.getBottom()
-                    && overAction(child, x - child.getLeft(), y - child.getTop())) return true;
-        }
-        return false;
+        // Start watching anywhere at the top, including the progress ring and buttons.
+        // SearchSwipe sends CANCEL before opening search, preserving taps and scrolls.
+        return pull.dispatch(event, event.getActionMasked() == MotionEvent.ACTION_DOWN
+                && !scroll.canScrollVertically(-1));
     }
 
     /** 适配窄屏、横屏和分屏。紧凑高度优先压缩插画，字体放大时整页仍可滚动。 */
