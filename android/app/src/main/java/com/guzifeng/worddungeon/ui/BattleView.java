@@ -744,14 +744,24 @@ public class BattleView extends FrameLayout {
         playerHudBox.setVisibility(GONE);
         qbox.setVisibility(INVISIBLE);
         answerArea.setVisibility(INVISIBLE);
+        loadOpening();
         initTts();
-        request("/stats/daily", null, this::beginBattle);
+    }
+
+    private void loadOpening() {
+        request("/battle/start", quizParams(), this::beginBattle);
     }
 
     private void beginBattle(JSONObject stats) {
-        JSONObject altar = stats == null ? null : stats.optJSONObject("altar");
+        boolean quick = "quick".equals(mode);
+        if (stats == null || stats.optJSONObject("quiz") == null
+                || (!quick && stats.optJSONObject("enemy") == null)) {
+            showRetry("未能载入首题", this::loadOpening);
+            return;
+        }
+        JSONObject altar = stats.optJSONObject("altar");
         if (altar == null) altar = new JSONObject();
-        playerLevel = stats == null ? 1 : stats.optInt("level", 1);
+        playerLevel = stats.optInt("level", 1);
         edgeLv = altar.optInt("edge", 0);
         reviveLv = altar.optInt("revive", 0);
         reviveUsed = 0;
@@ -763,13 +773,12 @@ public class BattleView extends FrameLayout {
         act.souls = 15 * altar.optInt("magnet", 0) + (saintLv ? 15 : 0);
         lastHp = lastSouls = -1;
         updateHud();
-        if ("quick".equals(mode)) {
-            nextQuiz();
-        } else {
+        if (!quick) {
             playerHudBox.setVisibility(VISIBLE);
             Sfx.play(getContext(), Sfx.FLIP);
-            spawnEnemy();
+            showEnemy(stats.optJSONObject("enemy"));
         }
+        displayQuestion(stats.optJSONObject("quiz"));
     }
 
     /** 离线 TTS（零网络）：设置页「单词发音」开关联动；不可用则静默不发音。 */
@@ -825,64 +834,69 @@ public class BattleView extends FrameLayout {
                 showRetry("未能载入敌人", this::spawnEnemy);
                 return;
             }
-            enemy = e;
-            setDetailsExpanded(false, false);
-            if (campaign) {
-                layerEncTotal = Math.max(1, e.optInt("layer_enc_total", 1));
-                layerFinal = e.optBoolean("is_layer_final", false);
-                layerName = e.optString("layer_name", "");
-                act.setBattleLayer(layer);
-            }
-            String name = e.optString("name", "词魔");
-            enemyName.setText(name);
-            JSONObject tpl = e.optJSONObject("tpl");
-            portrait.setMonster(tpl == null ? "" : tpl.optString("id"));
-            portrait.animate().cancel();
-            portrait.setScaleX(1);
-            portrait.setScaleY(1);
-            portrait.setTranslationY(0);
-            portrait.setAlpha(1);
-            if (Ui.motion(getContext())) {
-                portrait.setScaleX(.87f);
-                portrait.setScaleY(.87f);
-                portrait.setTranslationY(dp(5));
-                portrait.setAlpha(.45f);
-                portrait.animate().alpha(1).translationY(0).scaleX(1).scaleY(1)
-                        .setInterpolator(Ui.EASE).setDuration(135).start();
-            }
-            enemyCard.setVisibility(VISIBLE);
-            enemyHp.setColor(Ui.RED);
-            enemyHp.setRatio(1);
-            enemyHp.setCritical(false);
-            int full = e.optInt("maxHp", 100);
-            hpNumTxt.setText(full + " / " + full);
-            hpNumTxt.setTextColor(Ui.MUT);
-            int atk = e.optInt("atk", 10);
-            boolean boss = e.optBoolean("boss");
-            boolean elite = e.optBoolean("elite");
-            boolean champion = e.optBoolean("champion");
-            int tint = boss ? Ui.RED : elite ? Ui.ORANGE : champion ? Ui.GOLD : Ui.CYAN;
-            enemyTag.setText(boss ? "首领战" : elite ? "精英战" : champion ? "冠军战" : "普通战");
-            enemyTag.setTextColor(tint);
-            enemyTag.setBackground(Ui.pill(0x15000000 | (tint & 0xFFFFFF), 0));
-            int shownAtk = doubleedged ? (int) Math.round(atk * 1.2) : atk;
-            showAttackCost(shownAtk);
-            if (campaign) {
-                topTxt.setText("第 " + layer + " 层 · " + layerName + "  " + (enc + 1) + "/" + layerEncTotal);
-                if (layer >= GameConfig.LAYER_COUNT && boss) {
-                    Ui.vibrate(getContext(), 36);
-                }
-            } else {
-                topTxt.setText("无尽 · 第 " + layer + " 层");
-            }
-            buildTopRight();
-            summonBanner.show((boss ? "首领降临  ·  " : "遭遇  ·  ") + name, tint, 500);
-            pickGoal();
-            sacrificeUsed = false;
-            setupSacrifice();
-            updateHud();
+            showEnemy(e);
             nextQuiz();
         });
+    }
+
+    private void showEnemy(JSONObject e) {
+        boolean campaign = "campaign".equals(mode);
+        enemy = e;
+        setDetailsExpanded(false, false);
+        if (campaign) {
+            layerEncTotal = Math.max(1, e.optInt("layer_enc_total", 1));
+            layerFinal = e.optBoolean("is_layer_final", false);
+            layerName = e.optString("layer_name", "");
+            act.setBattleLayer(layer);
+        }
+        String name = e.optString("name", "词魔");
+        enemyName.setText(name);
+        JSONObject tpl = e.optJSONObject("tpl");
+        portrait.setMonster(tpl == null ? "" : tpl.optString("id"));
+        portrait.animate().cancel();
+        portrait.setScaleX(1);
+        portrait.setScaleY(1);
+        portrait.setTranslationY(0);
+        portrait.setAlpha(1);
+        if (Ui.motion(getContext())) {
+            portrait.setScaleX(.87f);
+            portrait.setScaleY(.87f);
+            portrait.setTranslationY(dp(5));
+            portrait.setAlpha(.45f);
+            portrait.animate().alpha(1).translationY(0).scaleX(1).scaleY(1)
+                    .setInterpolator(Ui.EASE).setDuration(135).start();
+        }
+        enemyCard.setVisibility(VISIBLE);
+        enemyHp.setColor(Ui.RED);
+        enemyHp.setRatio(1);
+        enemyHp.setCritical(false);
+        int full = e.optInt("maxHp", 100);
+        hpNumTxt.setText(full + " / " + full);
+        hpNumTxt.setTextColor(Ui.MUT);
+        int atk = e.optInt("atk", 10);
+        boolean boss = e.optBoolean("boss");
+        boolean elite = e.optBoolean("elite");
+        boolean champion = e.optBoolean("champion");
+        int tint = boss ? Ui.RED : elite ? Ui.ORANGE : champion ? Ui.GOLD : Ui.CYAN;
+        enemyTag.setText(boss ? "首领战" : elite ? "精英战" : champion ? "冠军战" : "普通战");
+        enemyTag.setTextColor(tint);
+        enemyTag.setBackground(Ui.pill(0x15000000 | (tint & 0xFFFFFF), 0));
+        int shownAtk = doubleedged ? (int) Math.round(atk * 1.2) : atk;
+        showAttackCost(shownAtk);
+        if (campaign) {
+            topTxt.setText("第 " + layer + " 层 · " + layerName + "  " + (enc + 1) + "/" + layerEncTotal);
+            if (layer >= GameConfig.LAYER_COUNT && boss) {
+                Ui.vibrate(getContext(), 36);
+            }
+        } else {
+            topTxt.setText("无尽 · 第 " + layer + " 层");
+        }
+        buildTopRight();
+        summonBanner.show((boss ? "首领降临  ·  " : "遭遇  ·  ") + name, tint, 500);
+        pickGoal();
+        sacrificeUsed = false;
+        setupSacrifice();
+        updateHud();
     }
 
     private void showAttackCost(int attack) {
@@ -997,6 +1011,13 @@ public class BattleView extends FrameLayout {
         return "normal";
     }
 
+    private JSONObject quizParams() {
+        boolean adaptive = "adaptive".equals(difficulty);
+        return params("layer", layer, "mode", mode, "book", "all".equals(book) ? null : book,
+                "adaptive", adaptive, "difficulty", adaptive || "all".equals(difficulty) ? null : diffLevel(),
+                "run_state", runState.toJson(), "quick_level", "quick".equals(mode) ? act.quickLevel : null);
+    }
+
     private void nextQuiz() {
         answering = false;
         quiz = null;
@@ -1004,14 +1025,7 @@ public class BattleView extends FrameLayout {
         impactStarted = false;
         hideKeyboard();
         try {
-            JSONObject body = new JSONObject();
-            body.put("layer", layer);
-            body.put("mode", mode);
-            if (!"all".equals(book)) body.put("book", book);
-            body.put("adaptive", "adaptive".equals(difficulty));
-            if (!"adaptive".equals(difficulty) && !"all".equals(difficulty)) body.put("difficulty", diffLevel());
-            body.put("run_state", runState.toJson());
-            if ("quick".equals(mode)) body.put("quick_level", act.quickLevel);
+            JSONObject body = quizParams();
             // GAP-07：当前敌人为 confuser 时下发 enemy_confuse=true（后端同组干扰项优先）
             if (enemy != null && enemy.optJSONObject("tpl") != null
                     && "confuser".equals(enemy.optJSONObject("tpl").optString("id", ""))) {
@@ -2141,7 +2155,7 @@ public class BattleView extends FrameLayout {
     private java.util.List<ShopView.Item> buildShopItems() {
         java.util.List<ShopView.Item> out = new java.util.ArrayList<>();
         out.add(new ShopView.Item("heal", "血药", "恢复 30 点生命", CardCatalog.PRICE_POTION, null));
-        out.add(new ShopView.Item("bless", "临时祝福", "下一层伤害 +30%", CardCatalog.PRICE_BLESS, null));
+        out.add(new ShopView.Item("bless", "临时祝福", "对下个敌人的伤害 +30%", CardCatalog.PRICE_BLESS, null));
         JSONArray slots = CardCatalog.shopSlots(layerKind(), layer, "endless".equals(mode), WordBank.get().rnd);
         for (int i = 0; i < slots.length(); i++) {
             JSONObject s = slots.optJSONObject(i);

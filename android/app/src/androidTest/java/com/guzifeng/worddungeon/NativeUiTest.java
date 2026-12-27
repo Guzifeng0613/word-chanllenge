@@ -298,6 +298,23 @@ public class NativeUiTest {
         assertTrue(due.getInt("review_count") >= stats.getInt("due_graduated"));
     }
 
+    @Test public void openingContainsTheFirstQuestionAndOnlyTheRequiredEncounter() throws Exception {
+        BackendRouter api = router();
+        JSONObject stats = api.dispatch("/stats/daily", "GET", null);
+        for (String mode : new String[]{"campaign", "endless", "quick"}) {
+            JSONObject args = new JSONObject().put("mode", mode).put("book", "gaokao").put("layer", 1);
+            if ("quick".equals(mode)) args.put("quick_level", "normal");
+            JSONObject opening = api.dispatch("/battle/start", "POST", args);
+            assertEquals(stats.getInt("level"), opening.getInt("level"));
+            assertEquals(stats.getJSONObject("altar").optInt("edge"), opening.getJSONObject("altar").optInt("edge"));
+            assertFalse(opening.getJSONObject("quiz").getString("word").isEmpty());
+            assertEquals(!"quick".equals(mode), opening.has("enemy"));
+            if ("campaign".equals(mode)) {
+                assertEquals(0, opening.getJSONObject("enemy").getInt("enc_index"));
+            }
+        }
+    }
+
     @Test public void singleWordWritesRefreshTheHomeAndReviewSnapshots() throws Exception {
         // Keep this router private to the rollback transaction. Never publish a
         // simulated word or answer to the running Activity.
@@ -384,7 +401,7 @@ public class NativeUiTest {
         return v;
     }
 
-    private static View find(View v, String text) {
+    static View find(View v, String text) {
         if (v.getVisibility() != View.VISIBLE) return null;
         if (v instanceof TextView && text.contentEquals(((TextView) v).getText())) return v;
         if (v instanceof ViewGroup) {

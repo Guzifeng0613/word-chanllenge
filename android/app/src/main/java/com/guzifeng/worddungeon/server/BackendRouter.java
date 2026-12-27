@@ -72,6 +72,7 @@ public class BackendRouter {
     public JSONObject dispatch(String route, String method, JSONObject body) throws Exception {
         if ("/auth/guest".equals(route)) return guest();
         if ("/bank/meta".equals(route)) return bankMeta();
+        if ("/battle/start".equals(route)) return startBattle(body == null ? new JSONObject() : body);
         if ("/quiz/draw".equals(route)) return draw(body == null ? new JSONObject() : body);
         if ("/quiz/answer".equals(route)) return answer(body == null ? new JSONObject() : body);
         if ("/review/due".equals(route)) return reviewDue(body == null ? null : body.optString("book", null));
@@ -112,7 +113,29 @@ public class BackendRouter {
         return o;
     }
 
+    /** 一次读取开局所需的数据，避免查询首页统计和在首题前多次切回主线程。 */
+    private JSONObject startBattle(JSONObject args) throws Exception {
+        JSONObject meta = store.getMeta();
+        JSONObject result = new JSONObject();
+        result.put("level", meta.optInt("level", 1));
+        JSONObject altar = meta.optJSONObject("altar");
+        result.put("altar", altar == null ? new JSONObject() : altar);
+        boolean confuse = false;
+        if (!"quick".equals(args.optString("mode"))) {
+            JSONObject foe = enemySpawn(args);
+            result.put("enemy", foe);
+            JSONObject template = foe.optJSONObject("tpl");
+            confuse = template != null && "confuser".equals(template.optString("id"));
+        }
+        result.put("quiz", draw(args, confuse));
+        return result;
+    }
+
     private JSONObject draw(JSONObject b) throws Exception {
+        return draw(b, b.optBoolean("enemy_confuse", false));
+    }
+
+    private JSONObject draw(JSONObject b, boolean enemyConfuse) throws Exception {
         int layer = b.optInt("layer", 1);
         String force = b.isNull("force") ? null : b.optString("force", null);
         String book = b.isNull("book") ? null : b.optString("book", null);
@@ -121,13 +144,9 @@ public class BackendRouter {
         boolean adaptive = b.optBoolean("adaptive", true);
         String mode = b.optString("mode", "campaign");
         String quickLevel = b.isNull("quick_level") ? null : b.optString("quick_level", null);
-        boolean enemyConfuse = b.optBoolean("enemy_confuse", false);
         RunState runState = RunState.fromJson(b.optJSONObject("run_state"));
 
         Map<String, WordRec> progress = progress();
-        long nowSec = System.currentTimeMillis() / 1000;
-        int newToday = store.newToday(nowSec / 86400 * 86400);
-
         Quiz q;
         if ("quick".equals(mode) && quickLevel != null) {
             q = new QuickEngine(quickLevel).draw(progress, book, runState, System.currentTimeMillis());
@@ -139,7 +158,8 @@ public class BackendRouter {
             a.book = book;
             a.difficulty = difficulty;
             a.theta = adaptive ? store.getTheta() : null;
-            a.newToday = newToday;
+            long nowSec = System.currentTimeMillis() / 1000;
+            a.newToday = store.newToday(nowSec / 86400 * 86400);
             a.runState = runState;
             a.mode = mode;
             a.confuse = enemyConfuse;

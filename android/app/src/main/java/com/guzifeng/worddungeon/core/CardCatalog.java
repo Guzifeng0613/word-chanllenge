@@ -41,33 +41,33 @@ public final class CardCatalog {
 
     static {
         // ── 普通 common(0) ──
-        add("speednote", "速记", 0, "3 秒内答对的伤害额外 +30%");
-        add("combomaster", "连击大师", 0, "连击 ≥ 8 时，伤害 +50%");
+        add("speednote", "速记", 0, "对下个敌人的伤害 +10%");
+        add("combomaster", "连击大师", 0, "对下个敌人的伤害 +10%");
         add("steady", "稳扎稳打", 0, "获得时立即恢复 5 点生命");
-        add("shield", "错词护盾", 0, "每场战斗开始时获得 6 点护盾");
-        add("buildup", "厚积薄发", 0, "FAMILIAR / MASTERED 的词伤害额外 +20%");
-        add("soulmagnet", "词魂引力", 0, "战斗胜利获得的词魂 +40%");
-        add("braver", "越战越勇", 0, "每进入新一层，该层伤害 +10%");
-        add("firstblood", "先发制人", 0, "每场战斗第一次答对，伤害 +60%");
-        add("warmup", "热身", 0, "每场战斗前 3 题，限时 +2 秒");
+        add("shield", "错词护盾", 0, "护盾补至 6 点，可抵挡伤害");
+        add("buildup", "厚积薄发", 0, "对下个敌人的伤害 +10%");
+        add("soulmagnet", "词魂引力", 0, "击败敌人获得的词魂 +30%");
+        add("braver", "越战越勇", 0, "对下个敌人的伤害 +10%");
+        add("firstblood", "先发制人", 0, "对下个敌人的伤害 +20%");
+        add("warmup", "热身", 0, "下一题限时 +2 秒");
         // ── 稀有 rare(1) ──
         add("flash", "灵光乍现", 1, "每题 15% 概率暴击，造成双倍伤害");
-        add("spellboost", "默写强化", 1, "造成的伤害 +20%");
-        add("spellmaster", "精准默写", 1, "拼写题答对恢复 4 HP，且拼写题再 +20% 伤害");
-        add("unstop", "势如破竹", 1, "答错时连击不清零，而是降为一半（向下取整）");
-        add("timectrl", "时间掌控", 1, "题目限时 +3 秒；超时受击伤害减半");
-        add("retreat", "以退为进", 1, "每次答错后，下一题伤害 +60%（最多叠加 1 层）");
-        add("combolightning", "连击闪电", 1, "造成的伤害固定 +15%");
-        add("lifesteal", "汲词", 1, "答对时恢复本次伤害 10% 的 HP");
-        add("doubleedged", "双刃剑", 1, "造成的伤害 +30%，但受到的伤害 +20%");
+        add("spellboost", "默写强化", 1, "对下个敌人的伤害 +20%");
+        add("spellmaster", "精准默写", 1, "恢复 4 点生命，对下个敌人的伤害 +10%");
+        add("unstop", "势如破竹", 1, "答错时保留一半连击，向下取整");
+        add("timectrl", "时间掌控", 1, "下一题限时 +3 秒");
+        add("retreat", "以退为进", 1, "对下个敌人的伤害 +15%");
+        add("combolightning", "连击闪电", 1, "对下个敌人的伤害 +15%");
+        add("lifesteal", "汲词", 1, "答对时将伤害的 10% 转为生命");
+        add("doubleedged", "双刃剑", 1, "对下个敌人的伤害 +30%，本局受到的伤害 +20%");
         // ── 史诗 epic(2) ──
         add("deadly", "致命一击", 2, "暴击伤害 ×3，并获得 10% 暴击率");
-        add("wordfire", "词火", 2, "每连续答对 4 题，造成敌人最大 HP 8% 真实伤害");
-        add("critstorm", "暴击风暴", 2, "暴击率 +25%；暴击时连击额外 +1");
-        add("spellchain", "拼写连锁", 2, "拼写答对后，下一题强制拼写且伤害 +50%");
-        add("glasscannon", "玻璃大炮", 2, "造成的伤害 ×1.8，但最大 HP -30");
-        add("timewarp", "时间扭曲", 2, "所有限时 +4 秒；3 秒内答对伤害 +50%");
-        add("immortal", "不朽", 2, "每场战斗可免死一次：致命伤害后以 1 HP 存活");
+        add("wordfire", "词火", 2, "对下个敌人的伤害 +30%");
+        add("critstorm", "暴击风暴", 2, "暴击率 +25%");
+        add("spellchain", "拼写连锁", 2, "对下个敌人的伤害 +20%");
+        add("glasscannon", "玻璃大炮", 2, "对下个敌人的伤害 +50%");
+        add("timewarp", "时间扭曲", 2, "下一题限时 +4 秒");
+        add("immortal", "不朽", 2, "受到致命伤害时保留 1 点生命，每局一次");
     }
 
     private static void add(String id, String name, int rare, String desc) {
