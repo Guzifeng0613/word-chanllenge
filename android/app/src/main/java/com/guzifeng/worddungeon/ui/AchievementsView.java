@@ -2,14 +2,9 @@ package com.guzifeng.worddungeon.ui;
 
 import android.content.Context;
 import android.content.res.Configuration;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-
-import com.guzifeng.worddungeon.MainActivity;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -18,7 +13,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 /** 成就墙与设置页共用图标、标题、条件和成就 ID。 */
-public class AchievementsView extends LinearLayout {
+public class AchievementsView extends LibraryPage {
     static final String[][] ACH_DEFS = {
             {"flag", "初战告捷", "击败第 1 层守卫", "boss1"},
             {"sword", "穿透迷雾", "击败第 2 层守卫", "boss2"},
@@ -37,100 +32,67 @@ public class AchievementsView extends LinearLayout {
             {"spark", "圣者觉醒", "达到 10 级且连续打卡 30 天", "saint_awakened"}
     };
 
-    private final MainActivity act;
     private final LinearLayout body;
     private final Set<String> earned = new HashSet<>();
     private JSONObject stats;
-    private int requestNumber;
 
     public AchievementsView(Context c) {
-        super(c);
-        act = (MainActivity) c;
-        setOrientation(VERTICAL);
-        addView(Ui.header(c, "成就墙", act::onBackPressed));
-        ScrollView scroll = new ScrollView(c);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setFillViewport(true);
-        body = new LinearLayout(c);
-        body.setOrientation(VERTICAL);
-        body.setPadding(0, dp(12), 0, dp(24));
-        scroll.addView(body);
-        addView(scroll, new LayoutParams(-1, 0, 1));
-        applyInsets();
-    }
-
-    private void applyInsets() {
-        int side = Math.max(16, (getResources().getConfiguration().screenWidthDp - 740) / 2);
-        setPadding(dp(side), dp(8), dp(side), 0);
+        super(c, "成就墙");
+        body = column();
+        addView(scroll(body), fill());
     }
 
     @Override protected void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
-        applyInsets();
         if (stats != null) render();
     }
 
     public void refresh() {
+        if (body.getChildCount() == 0) body.addView(text("正在读取成就…", 14, Ui.MUT, false));
         if (act.router() == null) return;
-        int request = ++requestNumber;
-        if (body.getChildCount() == 0) {
-            body.addView(Ui.text(act, "正在读取成就…", 14, Ui.MUT, false));
-        }
-        new Thread(() -> {
-            try {
-                JSONObject result = act.router().dispatch("/stats/daily", "GET", null);
-                act.main().post(() -> {
-                    if (request != requestNumber) return;
-                    stats = result;
-                    earned.clear();
-                    JSONArray ids = stats.optJSONArray("ach");
-                    if (ids != null) {
-                        for (int i = 0; i < ids.length(); i++) earned.add(ids.optString(i));
-                    }
-                    render();
-                });
-            } catch (Exception e) {
-                act.main().post(() -> {
-                    if (request != requestNumber) return;
-                    body.removeAllViews();
-                    stats = null;
-                    body.addView(Ui.text(act, "成就加载失败：" + e.getMessage(), 14, Ui.RED, false));
-                    TextView retry = Ui.button(act, "重试", Ui.CARD, Ui.CYAN, false);
-                    retry.setOnClickListener(v -> refresh());
-                    body.addView(retry);
-                });
+        load(() -> act.router().dispatch("/stats/daily", "GET", null), result -> {
+            stats = result;
+            earned.clear();
+            JSONArray ids = result.optJSONArray("ach");
+            if (ids != null) {
+                for (int i = 0; i < ids.length(); i++) earned.add(ids.optString(i));
             }
-        }, "wd-achievements").start();
+            render();
+        }, () -> {
+            body.removeAllViews();
+            stats = null;
+            body.addView(text("暂时无法读取成就", 14, Ui.RED, false));
+            body.addView(gap(8));
+            body.addView(action("重试", false, this::refresh));
+        });
     }
 
     private void render() {
         body.removeAllViews();
         int count = 0;
         for (String[] def : ACH_DEFS) if (earned.contains(def[3])) count++;
-        LinearLayout summary = new LinearLayout(act);
-        summary.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout summary = row();
         summary.setPadding(dp(16), dp(14), dp(18), dp(14));
         summary.setBackground(Ui.glass(21));
         ImageView cup = Ui.icon(act, "trophy", 27, Ui.GOLD);
         cup.setScaleType(ImageView.ScaleType.CENTER);
         cup.setBackground(Ui.gradient(16, 0xfffff2cf, 0xffffdb8f, 45));
         summary.addView(cup, dp(48), dp(48));
-        summary.addView(Ui.spacer(act, 14));
-        LinearLayout info = new LinearLayout(act);
-        info.setOrientation(VERTICAL);
-        info.addView(Ui.text(act, "已解锁 " + count + " / " + ACH_DEFS.length, 17, Ui.TXT, true));
-        info.addView(Ui.spacer(act, 8));
+        summary.addView(gap(14));
+        LinearLayout info = column();
+        info.addView(text("已解锁 " + count + " / " + ACH_DEFS.length, 17, Ui.TXT, true));
+        info.addView(gap(8));
         info.addView(Ui.bar(act, count / (float) ACH_DEFS.length, Ui.BLUE, 0xff48a3ff, 7)[0]);
-        summary.addView(info, new LayoutParams(0, -2, 1));
+        summary.addView(info, stretch());
         body.addView(summary);
-        body.addView(Ui.spacer(act, 6));
+        body.addView(gap(6));
 
         Configuration cfg = getResources().getConfiguration();
-        float width = (cfg.screenWidthDp - 32) / Math.max(1f, cfg.fontScale);
+        int inset = cfg.screenWidthDp < 350 ? 12 : 16;
+        float width = Math.min(620, cfg.screenWidthDp - 2 * inset) / Math.max(1f, cfg.fontScale);
         int cols = width < 282 ? 1 : width < 525 ? 2 : 3;
         for (int first = 0; first < ACH_DEFS.length; first += cols) {
-            LinearLayout row = new LinearLayout(act);
-            row.setBaselineAligned(false);
+            LinearLayout row = row();
             for (int i = first; i < Math.min(ACH_DEFS.length, first + cols); i++) {
                 String[] def = ACH_DEFS[i];
                 // 行内不能混入定高 spacer，否则 LinearLayout 以 spacer 的高度测量整行。
@@ -147,12 +109,10 @@ public class AchievementsView extends LinearLayout {
     private LinearLayout cell(String[] def, boolean unlocked) {
         String id = def[3];
         int accent = unlocked ? Ui.CYAN : Ui.MUT;
-        LinearLayout card = new LinearLayout(act);
-        card.setOrientation(VERTICAL);
+        LinearLayout card = column();
         card.setPadding(dp(12), dp(12), dp(12), dp(13));
         card.setBackground(unlocked ? Ui.gradient(18, 0xffffffff, 0xffe0efff, 45) : Ui.glass(18));
-        LinearLayout badges = new LinearLayout(act);
-        badges.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout badges = row();
         ImageView mark = Ui.icon(act, def[0], 20, accent);
         mark.setScaleType(ImageView.ScaleType.CENTER);
         mark.setBackground(Ui.card(11, unlocked ? 0xffcee6ff : Ui.BG_PILL, 0, 0));
@@ -163,10 +123,10 @@ public class AchievementsView extends LinearLayout {
         status.setContentDescription(unlocked ? "已解锁" : "未解锁");
         badges.addView(status);
         card.addView(badges);
-        card.addView(Ui.spacer(act, 7));
-        card.addView(Ui.text(act, def[1], 15, Ui.TXT, true));
-        card.addView(Ui.spacer(act, 3));
-        card.addView(Ui.text(act, def[2], 12, Ui.MUT, false));
+        card.addView(gap(7));
+        card.addView(text(def[1], 15, Ui.TXT, true));
+        card.addView(gap(3));
+        card.addView(text(def[2], 12, Ui.MUT, false));
         int target;
         int current;
         switch (id) {
@@ -190,21 +150,13 @@ public class AchievementsView extends LinearLayout {
                 return card;
         }
         current = Math.min(target, Math.max(0, current));
-        LinearLayout progress = new LinearLayout(act);
-        progress.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout progress = row();
         progress.addView(Ui.bar(act, current / (float) target, Ui.BLUE, 0xff48a3ff, 5)[0],
                 new LayoutParams(0, dp(5), 1));
-        progress.addView(Ui.spacer(act, 7));
-        progress.addView(Ui.text(act, current + "/" + target, 11.5f, Ui.MUT, false));
-        card.addView(Ui.spacer(act, 6));
+        progress.addView(gap(7));
+        progress.addView(text(current + "/" + target, 11.5f, Ui.MUT, false));
+        card.addView(gap(6));
         card.addView(progress);
         return card;
     }
-
-    @Override protected void onDetachedFromWindow() {
-        requestNumber++;
-        super.onDetachedFromWindow();
-    }
-
-    private int dp(float v) { return Ui.dp(act, v); }
 }
