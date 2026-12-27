@@ -1,0 +1,116 @@
+package com.guzifeng.worddungeon.ui;
+
+import android.content.Context;
+import android.graphics.Rect;
+import android.view.Gravity;
+import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.guzifeng.worddungeon.store.Positions;
+
+import java.util.List;
+
+/** 按位置编辑器的中心坐标展示短消息，同时有多条时避让主反馈框。 */
+final class BattleMessage extends LinearLayout {
+    private final String anchor;
+    private final TextView heading, detail;
+    private final Runnable dismiss = this::fade;
+    private final Rect target = new Rect();
+    private int x, y;
+    private final int gap;
+
+    BattleMessage(Context c, String anchor) {
+        super(c);
+        this.anchor = anchor;
+        boolean main = Positions.ANCHOR_FEEDBACK.equals(anchor);
+        gap = Ui.dp(c, 6);
+        setOrientation(VERTICAL);
+        setGravity(Gravity.CENTER);
+        setVisibility(GONE);
+        setPadding(Ui.dp(c, 16), Ui.dp(c, main ? 13 : 9), Ui.dp(c, 16), Ui.dp(c, main ? 13 : 9));
+        setElevation(Ui.dp(c, main ? 9 : 5));
+        setBackground(Ui.card(main ? 20 : 16, 0xFDFFFFFF, 1, Ui.WHITE));
+        heading = Ui.text(c, "", main ? 18 : 14, Ui.TXT, true);
+        heading.setGravity(Gravity.CENTER);
+        addView(heading);
+        detail = Ui.text(c, "", 14, Ui.TXT, false);
+        detail.setGravity(Gravity.CENTER);
+        detail.setPadding(0, gap, 0, 0);
+        detail.setLineSpacing(Ui.dp(c, 3), 1f);
+        addView(detail);
+        if (main) setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
+        else setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    }
+
+    void reset(String scene) {
+        hideNow();
+        x = Positions.getX(getContext(), scene, anchor);
+        y = Positions.getY(getContext(), scene, anchor);
+    }
+
+    void show(String text, int color, long duration) {
+        show(text, "", color, duration);
+    }
+
+    void show(String text, String body, int color, long duration) {
+        hideNow();
+        heading.setText(text);
+        heading.setTextColor(color);
+        detail.setText(body);
+        detail.setVisibility(body.isEmpty() ? GONE : VISIBLE);
+        setVisibility(VISIBLE);
+        if (Ui.motion(getContext())) {
+            setAlpha(0);
+            setTranslationY(gap);
+            animate().alpha(1f).translationY(0f).setDuration(150)
+                    .setInterpolator(new DecelerateInterpolator()).start();
+        }
+        postDelayed(dismiss, duration);
+    }
+
+    private void fade() {
+        if (Ui.motion(getContext())) {
+            animate().alpha(0f).translationY(-gap).setDuration(130)
+                    .withEndAction(this::hideNow).start();
+        } else hideNow();
+    }
+
+    void hideNow() {
+        removeCallbacks(dismiss);
+        animate().cancel();
+        setVisibility(GONE);
+        setAlpha(1);
+        setTranslationY(0);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        hideNow();
+        super.onDetachedFromWindow();
+    }
+
+    @Override protected void onMeasure(int w, int h) {
+        int max = Math.min(Ui.dp(getContext(), 372), Math.max(0, MeasureSpec.getSize(w) - 4 * gap));
+        super.onMeasure(MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST), h);
+    }
+
+    void place(int width, int height, List<BattleMessage> messages) {
+        if (getVisibility() != VISIBLE) return;
+        int w = getMeasuredWidth(), h = getMeasuredHeight();
+        int left = Math.max(gap, Math.min(width - w - gap, Math.round(width * x / 100f) - w / 2));
+        int top = Math.max(gap, Math.min(height - h - gap, Math.round(height * y / 100f) - h / 2));
+        target.set(left, top, left + w, top + h);
+        int upper = top, lower = top;
+        for (BattleMessage other : messages) {
+            if (other == this) break;
+            if (other.getVisibility() != VISIBLE) continue;
+            Rect prior = other.target;
+            if (prior.left >= target.right || target.left >= prior.right) continue;
+            if (upper < prior.bottom + gap && upper + h > prior.top - gap) upper = prior.top - h - gap;
+            if (lower < prior.bottom + gap && lower + h > prior.top - gap) lower = prior.bottom + gap;
+        }
+        target.offsetTo(left, upper >= gap ? upper : lower + h <= height - gap ? lower : top);
+        layout(target.left, target.top, target.right, target.bottom);
+    }
+}
