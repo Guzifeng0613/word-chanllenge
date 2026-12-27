@@ -246,21 +246,32 @@ public final class Ui {
         return v;
     }
 
-    /** Returning false preserves click, keyboard and ScrollView cancellation handling. */
-    @SuppressWarnings("ClickableViewAccessibility")
     public static void pressable(View v) {
+        bindPress(v, false);
+    }
+
+    /** The answer itself is its own sound cue. Dispatch the click in the release
+     * event so it does not have to wait behind another frame in the main queue. */
+    public static void answerButton(View v) {
+        v.setSoundEffectsEnabled(false);
+        bindPress(v, true);
+    }
+
+    private static void bindPress(View v, boolean answer) {
         v.setClickable(true);
         v.setFocusable(true);
         v.setOnTouchListener(new View.OnTouchListener() {
+            private final int slop = android.view.ViewConfiguration.get(v.getContext()).getScaledTouchSlop();
             private float alpha;
-            private boolean moving;
+            private boolean moving, active;
 
             @Override public boolean onTouch(View view, MotionEvent event) {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        // Apply the pressed state before the very next draw. Only the
-                        // release animates, so even a tap shorter than one frame responds.
+                        active = true;
                         moving = motion(view.getContext());
+                        if (answer) view.setPressed(true);
+                        // Apply the pressed state on the next draw. Only release needs animation.
                         if (moving) {
                             view.animate().cancel();
                             view.setScaleX(.968f);
@@ -270,18 +281,41 @@ public final class Ui {
                             view.setAlpha(alpha * .74f);
                         }
                         break;
-                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_MOVE:
+                        if (answer && !inside(view, event)) release(view);
+                        break;
+                    case MotionEvent.ACTION_POINTER_DOWN:
                     case MotionEvent.ACTION_CANCEL:
-                        if (moving) {
-                            view.animate().scaleX(1f).scaleY(1f).setStartDelay(0)
-                                    .setDuration(125).setInterpolator(RELEASE).start();
-                        } else {
-                            view.setAlpha(alpha);
-                        }
+                        release(view);
+                        break;
+                    case MotionEvent.ACTION_UP:
+                        boolean click = answer && active && inside(view, event)
+                                && view.isEnabled() && view.isAttachedToWindow();
+                        release(view);
+                        if (click) view.performClick();
                         break;
                     default: break;
                 }
-                return false;
+                // A ScrollView may still intercept a drag; standard controls keep
+                // Android's default gesture, long-press and keyboard handling.
+                return answer;
+            }
+
+            private boolean inside(View view, MotionEvent e) {
+                return e.getX() >= -slop && e.getY() >= -slop
+                        && e.getX() < view.getWidth() + slop && e.getY() < view.getHeight() + slop;
+            }
+
+            private void release(View view) {
+                if (!active) return;
+                active = false;
+                if (answer) view.setPressed(false);
+                if (moving) {
+                    view.animate().scaleX(1f).scaleY(1f).setStartDelay(0)
+                            .setDuration(125).setInterpolator(RELEASE).start();
+                } else {
+                    view.setAlpha(alpha);
+                }
             }
         });
     }

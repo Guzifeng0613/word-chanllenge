@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -155,6 +156,40 @@ public class NativeUiTest {
                 else p.edit().remove("reduce_motion").apply();
             }
         });
+    }
+
+    @Test public void answerButtonsActivateOnReleaseButIgnoreCanceledGestures() {
+        AtomicInteger clicks = new AtomicInteger();
+        app.onActivity(a -> {
+            View button = Ui.button(a, "测试选项", Ui.BLUE, Ui.WHITE, false);
+            Ui.answerButton(button);
+            button.setOnClickListener(v -> clicks.incrementAndGet());
+            a.root().addView(button, Ui.dp(a, 150), Ui.dp(a, 64));
+        });
+        awaitLabel("测试选项");
+        app.onActivity(a -> {
+            View button = require(a, "测试选项");
+            touch(button, MotionEvent.ACTION_DOWN, 15);
+            assertTrue(button.isPressed());
+            touch(button, MotionEvent.ACTION_CANCEL, 15);
+            assertFalse(button.isPressed());
+            touch(button, MotionEvent.ACTION_DOWN, 15);
+            touch(button, MotionEvent.ACTION_MOVE, button.getWidth() * 2f);
+            touch(button, MotionEvent.ACTION_UP, 15);
+            assertEquals(0, clicks.get());
+            touch(button, MotionEvent.ACTION_DOWN, 15);
+            touch(button, MotionEvent.ACTION_UP, 15);
+            assertEquals(1, clicks.get());
+            assertTrue(button.performClick());
+            assertEquals(2, clicks.get());
+        });
+    }
+
+    private static void touch(View button, int action, float x) {
+        long now = SystemClock.uptimeMillis();
+        MotionEvent event = MotionEvent.obtain(now, now, action, x, 15, 0);
+        try { button.dispatchTouchEvent(event); }
+        finally { event.recycle(); }
     }
 
     @Test public void progressTrackReflectsFractionAndClamps() {
