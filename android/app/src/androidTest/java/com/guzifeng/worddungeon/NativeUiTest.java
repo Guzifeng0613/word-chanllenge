@@ -1,0 +1,327 @@
+package com.guzifeng.worddungeon;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.database.sqlite.SQLiteDatabase;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+
+import com.guzifeng.worddungeon.core.GameConfig;
+import com.guzifeng.worddungeon.server.BackendRouter;
+import com.guzifeng.worddungeon.store.ProgressStore;
+import com.guzifeng.worddungeon.ui.RewardDrawView;
+import com.guzifeng.worddungeon.ui.ShopView;
+import com.guzifeng.worddungeon.ui.SpringView;
+import com.guzifeng.worddungeon.ui.Ui;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static com.guzifeng.worddungeon.MainActivity.Screen;
+import static org.junit.Assert.*;
+
+/** Run against the real Activity and bundled word bank, without resetting any progress. */
+@RunWith(AndroidJUnit4.class)
+public class NativeUiTest {
+    private ActivityScenario<MainActivity> app;
+
+    @Before public void launch() {
+        app = ActivityScenario.launch(MainActivity.class);
+        awaitLabel("开始远征");
+    }
+
+    @After public void close() {
+        if (app != null) app.close();
+    }
+
+    @Test public void switchingModesUpdatesLaunchActionAndVisibleControls() {
+        app.onActivity(a -> {
+            click(a, "快刷");
+            require(a, "开始快刷");
+            require(a, "普通");
+            require(a, "困难");
+            require(a, "地狱");
+            click(a, "无尽");
+            require(a, "开始无尽");
+            assertNull(find(a.root(), "地狱"));
+            click(a, "远征");
+            require(a, "开始远征");
+        });
+    }
+
+    @Test public void achievementGridMeasuresEveryCard() {
+        app.onActivity(a -> click(a, "成就"));
+        awaitLabel("圣者觉醒");
+        app.onActivity(a -> {
+            String[] titles = {"初战告捷", "穿透迷雾", "征服深渊", "远征通关", "连击高手",
+                    "弹无虚发", "初具规模", "词典大成", "渐入佳境", "词汇达人",
+                    "坚持不懈", "一周不辍", "深渊行者", "深渊主宰", "圣者觉醒"};
+            for (String title : titles) {
+                View label = require(a, title);
+                assertTrue(title, label.getWidth() > 0 && label.getHeight() > 0);
+                View card = (View) label.getParent();
+                assertTrue(title + " collapsed", card.getHeight() >= label.getHeight());
+            }
+            a.onBackPressed();
+            assertEquals(Screen.HOME, a.screen());
+        });
+    }
+
+    @Test public void nestedPagesReturnToTheirSource() {
+        app.onActivity(a -> {
+            click(a, "设置");
+            click(a, "数据");
+            String[] labels = {"回顾看板", "错词本", "成就墙", "词魂祭坛"};
+            Screen[] destinations = {Screen.STATS, Screen.WRONGBOOK, Screen.ACHIEVEMENTS, Screen.ALTAR};
+            for (int i = 0; i < labels.length; i++) {
+                click(a, labels[i]);
+                assertEquals(destinations[i], a.screen());
+                a.onBackPressed();
+                assertEquals(Screen.SETTINGS, a.screen());
+                require(a, "学习概况");
+            }
+            click(a, "体验");
+            click(a, "提示框位置");
+            assertEquals(Screen.POSITION_EDITOR, a.screen());
+            a.onBackPressed();
+            require(a, "减少动态效果");
+            a.onBackPressed();
+            assertEquals(Screen.HOME, a.screen());
+            click(a, "学习统计");
+            assertEquals(Screen.STATS, a.screen());
+            a.onBackPressed();
+            assertEquals(Screen.HOME, a.screen());
+        });
+    }
+
+    @Test public void positionEditorFitsEachEntirePreview() {
+        app.onActivity(a -> {
+            click(a, "设置");
+            click(a, "体验");
+            click(a, "提示框位置");
+        });
+        String[][] samples = {
+                {"远征", "alarm", "荣誉，光荣", "生命 100/100"},
+                {"快刷", "快速刷题", "alarm", "荣誉，光荣"},
+                {"错词复习", "1 / 8", "focus", "记住了"}
+        };
+        for (String[] section : samples) {
+            app.onActivity(a -> click(a, section[0]));
+            awaitLabel(section[1]);
+            app.onActivity(a -> {
+                for (int i = 1; i < section.length; i++) {
+                    View label = require(a, section[i]);
+                    assertTrue(section[0] + " / " + section[i] + " clipped",
+                            label.getGlobalVisibleRect(new android.graphics.Rect()));
+                }
+            });
+        }
+    }
+
+    @Test public void reducedMotionRemovesPageTransition() {
+        app.onActivity(a -> {
+            SharedPreferences p = a.getSharedPreferences("wd_ui", Context.MODE_PRIVATE);
+            boolean hadKey = p.contains("reduce_motion");
+            boolean wasOn = p.getBoolean("reduce_motion", false);
+            try {
+                click(a, "设置");
+                click(a, "体验");
+                if (!wasOn) click(a, "减少动态效果");
+                assertFalse(Ui.motion(a));
+                a.onBackPressed();
+                assertNull(a.root().getChildAt(0).getAnimation());
+            } finally {
+                if (hadKey) p.edit().putBoolean("reduce_motion", wasOn).apply();
+                else p.edit().remove("reduce_motion").apply();
+            }
+        });
+    }
+
+    @Test public void progressTrackReflectsFractionAndClamps() {
+        app.onActivity(a -> {
+            for (float f : new float[]{-0.5f, 0, .25f, .75f, 1f, 1.5f}) {
+                View[] bar = Ui.bar(a, f, Ui.BLUE, Ui.CYAN, 6);
+                bar[0].measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(16, View.MeasureSpec.EXACTLY));
+                assertEquals(Math.round(400 * Math.min(1f, Math.max(0f, f))), bar[1].getMeasuredWidth());
+            }
+        });
+    }
+
+    @Test public void springStartsWithMostMissedWordAndCapsHealing() {
+        app.onActivity(a -> {
+            Map<String, String[]> words = new LinkedHashMap<>();
+            words.put("often", new String[]{"adv.", "常常", "1"});
+            words.put("river", new String[]{"n.", "河流", "3"});
+            AtomicInteger hp = new AtomicInteger();
+            AtomicBoolean left = new AtomicBoolean();
+            a.root().addView(new SpringView(a, words, 69, 100, new SpringView.OnSpring() {
+                @Override public void onHeal(int value) { hp.set(value); }
+                @Override public void onDone() { left.set(true); }
+            }));
+            assertEquals(99, hp.get());
+            require(a, "river");
+            click(a, "记得  +1 生命");
+            require(a, "often");
+            assertEquals(100, hp.get());
+            click(a, "不记得");
+            require(a, "复习完成");
+            click(a, "前往商店");
+            assertTrue(left.get());
+        });
+    }
+
+    @Test public void onlyOneRewardCanBeChosen() {
+        AtomicInteger chosen = new AtomicInteger();
+        app.onActivity(a -> a.root().addView(new RewardDrawView(a, null, 25, 40,
+                new RewardDrawView.OnReward() {
+                    @Override public void onReward(JSONObject card) {
+                        assertNotNull(card);
+                        chosen.incrementAndGet();
+                    }
+                    @Override public void onReroll() { fail("Already chose a card"); }
+                })));
+        awaitLabel("选择");
+        app.onActivity(a -> {
+            click(a, "选择");
+            click(a, "选择");
+            click(a, "放弃选卡");
+            click(a, "刷新一组 · 25 词魂");
+            assertEquals(1, chosen.get());
+        });
+    }
+
+    @Test public void shopGuardsPendingPurchaseAndAllowsRetry() {
+        app.onActivity(a -> {
+            AtomicReference<ShopView.Result> pending = new AtomicReference<>();
+            AtomicInteger bought = new AtomicInteger();
+            AtomicInteger left = new AtomicInteger();
+            ShopView.Item potion = new ShopView.Item("heal", "血药", "恢复 30 点生命", 30, null);
+            a.root().addView(new ShopView(a, 35, Collections.singletonList(potion), 25,
+                    new ShopView.OnShop() {
+                        @Override public void onBuy(String kind, int price, JSONObject card, ShopView.Result result) {
+                            assertEquals(30, price);
+                            bought.incrementAndGet();
+                            pending.set(result);
+                        }
+                        @Override public void onReroll(ShopView.Result result) { fail("Purchase in progress"); }
+                        @Override public void onLeave() { left.incrementAndGet(); }
+                    }));
+            click(a, "30 词魂");
+            click(a, "购买中");
+            click(a, "刷新商品 · 25 词魂");
+            click(a, "离开商店，进入下一层");
+            assertEquals(1, bought.get());
+            assertEquals(0, left.get());
+            pending.get().done(false);
+            click(a, "30 词魂");
+            pending.get().done(true);
+            assertEquals(2, bought.get());
+            assertFalse(require(a, "已购买").isEnabled());
+            click(a, "离开商店，进入下一层");
+            assertEquals(1, left.get());
+        });
+    }
+
+    private BackendRouter router() {
+        AtomicReference<BackendRouter> ref = new AtomicReference<>();
+        app.onActivity(a -> ref.set(a.router()));
+        assertNotNull(ref.get());
+        return ref.get();
+    }
+
+    @Test public void homeCountsAgreeWithFullLibrary() throws Exception {
+        BackendRouter api = router();
+        JSONObject stats = api.dispatch("/stats/daily", "GET", null);
+        JSONObject book = api.dispatch("/wrongbook", "GET", null);
+        JSONObject due = api.dispatch("/review/due", "POST", null);
+        assertEquals(book.getJSONObject("summary").getInt("total"), stats.getInt("wrong_total"));
+        assertEquals(due.getInt("review_quota"), stats.getInt("review_quota"));
+        assertEquals(due.getInt("review_done"), stats.getInt("review_done"));
+        // A scheduled word can become due while the two requests are running.
+        assertTrue(due.getInt("learning_count") >= stats.getInt("due_learning"));
+        assertTrue(due.getInt("review_count") >= stats.getInt("due_graduated"));
+    }
+
+    @Test public void finishCountsAsRunOnlyAndUnlocksClearedFloors() throws Exception {
+        BackendRouter api = router();
+        ProgressStore store = ProgressStore.get(App.ctx());
+        SQLiteDatabase db = store.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            store.saveMeta(store.getMeta().put("ach", new JSONArray()));
+            JSONObject before = api.dispatch("/stats/daily", "GET", null).getJSONObject("daily");
+            JSONObject run = new JSONObject().put("mode", "campaign").put("layer", 2).put("win", false);
+            String loss = api.dispatch("/progress/finish", "POST", run).getJSONArray("ach").toString();
+            assertTrue(loss.contains("boss1"));
+            assertFalse(loss.contains("boss2"));
+            assertFalse(loss.contains("first_win"));
+            JSONObject after = api.dispatch("/stats/daily", "GET", null).getJSONObject("daily");
+            assertEquals(before.getInt("questions"), after.getInt("questions"));
+            assertEquals(before.getInt("correct"), after.getInt("correct"));
+            assertEquals(before.getInt("run") + 1, after.getInt("run"));
+            run.put("layer", GameConfig.LAYER_COUNT).put("win", true);
+            String win = api.dispatch("/progress/finish", "POST", run).getJSONArray("ach").toString();
+            assertTrue(win.contains("boss3"));
+            assertTrue(win.contains("first_win"));
+        } finally {
+            // No setTransactionSuccessful(). Always roll back these simulated runs.
+            db.endTransaction();
+        }
+    }
+
+    private void awaitLabel(String text) {
+        long end = SystemClock.uptimeMillis() + 12000;
+        AtomicBoolean ready = new AtomicBoolean();
+        do {
+            app.onActivity(a -> {
+                View v = find(a.root(), text);
+                ready.set(v != null && v.isLaidOut() && v.getHeight() > 0);
+            });
+            if (ready.get()) return;
+            SystemClock.sleep(40);
+        } while (SystemClock.uptimeMillis() < end);
+        fail("Timed out waiting for " + text);
+    }
+
+    private static void click(MainActivity a, String text) {
+        View v = require(a, text);
+        while (!v.isClickable() && v.getParent() instanceof View) v = (View) v.getParent();
+        assertTrue("Missing action for " + text, v.isEnabled() && v.performClick());
+    }
+
+    private static View require(MainActivity a, String text) {
+        View v = find(a.root(), text);
+        assertNotNull("Missing " + text + " on " + a.screen(), v);
+        return v;
+    }
+
+    private static View find(View v, String text) {
+        if (v.getVisibility() != View.VISIBLE) return null;
+        if (v instanceof TextView && text.contentEquals(((TextView) v).getText())) return v;
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View label = find(group.getChildAt(i), text);
+                if (label != null) return label;
+            }
+        }
+        return null;
+    }
+}
