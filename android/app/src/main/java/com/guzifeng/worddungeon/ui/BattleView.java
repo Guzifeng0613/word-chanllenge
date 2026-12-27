@@ -7,10 +7,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.TextPaint;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -32,6 +33,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
@@ -154,6 +156,7 @@ public class BattleView extends FrameLayout {
     // V11.5 答题反馈：选项引用（对错高亮）+ 拼写字母格
     private final List<View> optionViews = new ArrayList<>();
     private final List<String> optionValues = new ArrayList<>();
+    private final TextPaint optionMeasure = new TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     private LinearLayout tileRow;                 // 拼写字母格容器
     private final List<TextView> tileViews = new ArrayList<>();
     private int tileLen = 0;
@@ -404,16 +407,6 @@ public class BattleView extends FrameLayout {
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
         for (BattleMessage message : messages) message.place(r - l, b - t, messages);
-        if (pauseOverlay != null) {
-            View panel = pauseOverlay.getChildAt(0);
-            int w = panel.getMeasuredWidth(), h = panel.getMeasuredHeight();
-            String scene = Positions.sceneFromMode(mode);
-            int x = Positions.getX(getContext(), scene, Positions.ANCHOR_CONFIRM);
-            int y = Positions.getY(getContext(), scene, Positions.ANCHOR_CONFIRM);
-            int px = Math.max(0, Math.min(r - l - w, Math.round((r - l) * x / 100f) - w / 2));
-            int py = Math.max(0, Math.min(b - t - h, Math.round((b - t) * y / 100f) - h / 2));
-            panel.layout(px, py, px + w, py + h);
-        }
     }
 
     private LinearLayout row() {
@@ -626,12 +619,25 @@ public class BattleView extends FrameLayout {
 
     /** 离线 TTS（零网络）：设置页「单词发音」开关联动；不可用则静默不发音。 */
     private void initTts() {
+        releaseTts();
+        if (!act.speak) return;
+        int id = runId;
         try {
-            if (tts == null) {
-                tts = new android.speech.tts.TextToSpeech(getContext(), t -> ttsReady = (t == android.speech.tts.TextToSpeech.SUCCESS));
-            }
-            if (ttsReady) tts.setLanguage(java.util.Locale.US);
-        } catch (Throwable ignore) {}
+            tts = new android.speech.tts.TextToSpeech(getContext(), status -> main.post(() -> {
+                if (id != runId || tts == null || status != android.speech.tts.TextToSpeech.SUCCESS) return;
+                ttsReady = tts.setLanguage(Locale.US) >= 0;
+            }));
+        } catch (RuntimeException error) {
+            android.util.Log.w("BattleView", "单词发音不可用", error);
+        }
+    }
+
+    private void releaseTts() {
+        ttsReady = false;
+        if (tts == null) return;
+        tts.stop();
+        tts.shutdown();
+        tts = null;
     }
 
     private void speakWord(String w) {
@@ -682,7 +688,7 @@ public class BattleView extends FrameLayout {
                 portrait.setTranslationY(dp(5));
                 portrait.setAlpha(.45f);
                 portrait.animate().alpha(1).translationY(0).scaleX(1).scaleY(1)
-                        .setInterpolator(new DecelerateInterpolator(1.5f)).setDuration(230).start();
+                        .setInterpolator(Ui.EASE).setDuration(230).start();
             }
             enemyCard.setVisibility(VISIBLE);
             enemyHp.setColor(Ui.RED);
@@ -847,8 +853,7 @@ public class BattleView extends FrameLayout {
             body.put("mode", mode);
             if (!"all".equals(book)) body.put("book", book);
             body.put("adaptive", "adaptive".equals(difficulty));
-            if ("adaptive".equals(difficulty)) body.put("adaptive", true);
-            else if (!"all".equals(difficulty)) body.put("difficulty", diffLevel());
+            if (!"adaptive".equals(difficulty) && !"all".equals(difficulty)) body.put("difficulty", diffLevel());
             body.put("run_state", runState.toJson());
             if ("quick".equals(mode)) body.put("quick_level", act.quickLevel);
             // GAP-07：当前敌人为 confuser 时下发 enemy_confuse=true（后端同组干扰项优先）
@@ -877,8 +882,8 @@ public class BattleView extends FrameLayout {
         setupSacrifice();
         scroll.scrollTo(0, 0);
         try {
-            renderQuiz();
             answering = true;
+            renderQuiz();
         } catch (RuntimeException problem) {
             android.util.Log.w("BattleView", "无法显示题目", problem);
             showRetry("未能显示题目", this::nextQuiz);
@@ -928,7 +933,7 @@ public class BattleView extends FrameLayout {
         if (pos.isEmpty()) {
             posTag.setVisibility(GONE);
         } else {
-            String pl = pos.toLowerCase();
+            String pl = pos.toLowerCase(Locale.ROOT);
             int color = Ui.MUT;
             if (pl.startsWith("n")) color = Ui.CYAN;
             else if (pl.startsWith("v")) color = Ui.ORANGE;
@@ -1075,7 +1080,7 @@ public class BattleView extends FrameLayout {
                             //   避免用户在中间插入/删除字母时焦点丢失。
                             int sel = spellInput.getSelectionStart();
                             if (sel < 0) sel = s.length();
-                            String lower = s.toLowerCase(java.util.Locale.ROOT);
+                            String lower = s.toLowerCase(Locale.ROOT);
                             spellInput.removeTextChangedListener(this);
                             spellInput.setText(lower);
                             spellInput.setSelection(Math.min(sel, lower.length()));
@@ -1134,7 +1139,7 @@ public class BattleView extends FrameLayout {
         v.setAlpha(.55f);
         v.setTranslationY(dp(6));
         v.animate().alpha(1f).translationY(0f).setDuration(175)
-                .setInterpolator(new DecelerateInterpolator(1.4f)).start();
+                .setInterpolator(Ui.EASE).start();
     }
 
     private View judgementButton(boolean yes) {
@@ -1170,19 +1175,22 @@ public class BattleView extends FrameLayout {
         if (width <= 0) width = Math.min(dp(620), getResources().getDisplayMetrics().widthPixels) - dp(32);
         boolean stacked = "quick".equals(mode) && width < dp(480);
         float available = (width - dp(10)) * .5f - dp(58);
-        android.text.TextPaint measure = new android.text.TextPaint(qBody.getPaint());
-        measure.setTextSize(15f * getResources().getDisplayMetrics().scaledDensity);
+        optionMeasure.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 15,
+                getResources().getDisplayMetrics()));
         for (int i = 0; i < options.length() && !stacked; i++) {
             String value = options.optString(i);
-            float limit = value.indexOf(' ') >= 0 || value.matches(".*[一-龥].*") ? available * 2f : available;
-            if (measure.measureText(value) > limit) stacked = true;
+            boolean canWrap = value.indexOf(' ') >= 0;
+            for (int j = 0; j < value.length() && !canWrap; j++) {
+                char ch = value.charAt(j);
+                canWrap = ch >= '一' && ch <= '鿿';
+            }
+            if (optionMeasure.measureText(value) > (canWrap ? available * 2f : available)) stacked = true;
         }
         int columns = stacked ? 1 : 2;
         for (int i = 0; i < options.length(); i += columns) {
             if (i > 0) col.addView(spacer(compact ? 7 : 10));
             LinearLayout line = row();
             for (int j = i; j < Math.min(i + columns, options.length()); j++) {
-                if (j != i) line.addView(spacer(10));
                 String option = options.optString(j);
                 LinearLayout button = row();
                 button.setMinimumHeight(dp(stacked ? (compact ? 48 : 56) : (compact ? 52 : 62)));
@@ -1198,7 +1206,10 @@ public class BattleView extends FrameLayout {
                 button.addView(label, weight());
                 button.setContentDescription("选项 " + (j + 1) + "，" + option);
                 bindOption(button, option);
-                line.addView(button, new LinearLayout.LayoutParams(0, -1, 1f));
+                // 父行按内容测量，选项以最小触控高度为底线，长释义自由增高。
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                if (j != i) lp.leftMargin = dp(10);
+                line.addView(button, lp);
             }
             col.addView(line);
         }
@@ -1262,15 +1273,15 @@ public class BattleView extends FrameLayout {
      *  V12.9.1 修复：匹配改为 trim+忽略大小写（后端 correct_answer 与选项值可能有
      *  大小写/空格差异），答对项与选中项的文字同步变色，保证答对=绿、答错=红。 */
     private void highlightOptions(String picked, String correct) {
-        String c = correct == null ? "" : correct.trim().toLowerCase();
-        String p = picked == null ? "" : picked.trim().toLowerCase();
+        String c = correct == null ? "" : correct.trim();
+        String p = picked == null ? "" : picked.trim();
         for (int i = 0; i < optionViews.size(); i++) {
             View v = optionViews.get(i);
             if (v == null) continue;
             String val = i < optionValues.size() ? optionValues.get(i) : "";
-            String vv = val == null ? "" : val.trim().toLowerCase();
-            boolean isCorrect = vv.equals(c);
-            boolean isPicked = vv.equals(p);
+            String vv = val == null ? "" : val.trim();
+            boolean isCorrect = vv.equalsIgnoreCase(c);
+            boolean isPicked = vv.equalsIgnoreCase(p);
             if (isCorrect) {
                 v.setBackground(Ui.card(17, 0xFFE3F9EF, 1, Ui.GREEN));
                 setOptionTextColor(v, Ui.GREEN);
@@ -1340,7 +1351,7 @@ public class BattleView extends FrameLayout {
         if (spellInput == null || !answering || paused) return;
         recordTap(spellInput);
         String t = spellInput.getText().toString().trim();
-        submit(t.toLowerCase(java.util.Locale.ROOT));   // V14.0.1 提交兜底转小写（判答本就大小写无关）
+        submit(t.toLowerCase(Locale.ROOT));
     }
 
     /** 记录本次作答点击位置（投射打击起点）。坐标换算为相对本 View 根容器的位置。 */
@@ -2136,13 +2147,13 @@ public class BattleView extends FrameLayout {
         clock.stop();
         hideKeyboard();
         if ("quick".equals(mode)) {
-            showConfirmDialog("退出快刷？", "本次已刷 " + quickDone + " 词。学习进度已保存，错词已记入错词本。",
+            showConfirmDialog("退出快刷？", "已刷 " + quickDone + " 词，学习进度和错词已保存。",
                     "继续刷", "退出");
         } else if ("endless".equals(mode)) {
-            showConfirmDialog("退出无尽？", "已到第 " + layer + " 层，答对 " + correctInRun
-                    + " 题。退出后战绩会记入回顾看板，错词已记入错词本。", "继续战斗", "退出");
+            showConfirmDialog("退出无尽？", "第 " + layer + " 层，答对 " + correctInRun
+                    + " 题。\n战绩将记入回顾看板，错词会保留。", "继续战斗", "退出");
         } else {
-            showConfirmDialog("放弃本层战斗？", "本局进度与词魂将不再保留，错词仍会记入错词本。",
+            showConfirmDialog("放弃本层战斗？", "本局进度和词魂将清零，错词会保留。",
                     "继续战斗", "放弃");
         }
     }
@@ -2150,13 +2161,32 @@ public class BattleView extends FrameLayout {
     private void showConfirmDialog(String title, String message, String resume, String exit) {
         Context c = getContext();
         content.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        pauseOverlay = new FrameLayout(c);
+        String scene = Positions.sceneFromMode(mode);
+        int x = Positions.getX(c, scene, Positions.ANCHOR_CONFIRM);
+        int y = Positions.getY(c, scene, Positions.ANCHOR_CONFIRM);
+        ScrollView viewport = new ScrollView(c);
+        // 按确认框中心坐标重新测量，旋转、分屏和软键盘收起后也不会超出窗口。
+        pauseOverlay = new FrameLayout(c) {
+            @Override protected void onMeasure(int w, int h) {
+                int usable = MeasureSpec.getSize(w) - getPaddingLeft() - getPaddingRight();
+                viewport.getLayoutParams().width = Math.max(0, Math.min(dp(348), usable));
+                super.onMeasure(w, h);
+            }
+
+            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                int w = viewport.getMeasuredWidth(), h = viewport.getMeasuredHeight();
+                int px = Math.max(getPaddingLeft(), Math.min(r - l - w - getPaddingRight(),
+                        Math.round((r - l) * x / 100f) - w / 2));
+                int py = Math.max(getPaddingTop(), Math.min(b - t - h - getPaddingBottom(),
+                        Math.round((b - t) * y / 100f) - h / 2));
+                viewport.layout(px, py, px + w, py + h);
+            }
+        };
         pauseOverlay.setBackgroundColor(0x47172B47);
         pauseOverlay.setElevation(dp(16));
         pauseOverlay.setOnClickListener(v -> resumeGame());
         pauseOverlay.setPadding(dp(16), dp(12), dp(16), dp(12));
 
-        ScrollView viewport = new ScrollView(c);
         viewport.setBackground(Ui.card(24, 0xFCFFFFFF, 1, Ui.WHITE));
         viewport.setClickable(true);
         viewport.setClipToOutline(true);
@@ -2170,6 +2200,9 @@ public class BattleView extends FrameLayout {
         header.setGravity(Gravity.CENTER);
         panel.addView(header);
         TextView detail = Ui.text(c, message, 14, Ui.MUT, false);
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            detail.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        }
         detail.setGravity(Gravity.CENTER);
         detail.setPadding(0, dp(8), 0, dp(20));
         detail.setLineSpacing(dp(4), 1f);
@@ -2188,8 +2221,7 @@ public class BattleView extends FrameLayout {
         actions.addView(keep, weight());
         panel.addView(actions);
         viewport.addView(panel, new LayoutParams(-1, -2));
-        pauseOverlay.addView(viewport, new LayoutParams(Math.min(dp(348), Math.max(dp(230), getWidth() - dp(32))),
-                -2, Gravity.CENTER));
+        pauseOverlay.addView(viewport, new LayoutParams(-1, -2));
         addView(pauseOverlay, new LayoutParams(-1, -1));
         reveal(panel);
         header.announceForAccessibility(title + " " + message);
@@ -2241,12 +2273,7 @@ public class BattleView extends FrameLayout {
         clock.stop();
         ambient.stop();
         hideKeyboard();
-        if (tts != null) {
-            tts.stop();
-            tts.shutdown();
-            tts = null;
-            ttsReady = false;
-        }
+        releaseTts();
         super.onDetachedFromWindow();
     }
 
