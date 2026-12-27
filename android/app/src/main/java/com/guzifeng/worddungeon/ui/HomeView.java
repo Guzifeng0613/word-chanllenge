@@ -44,21 +44,20 @@ public class HomeView extends LinearLayout {
     private final TextView[] goalValues = new TextView[RING_COLORS.length];
 
     private LinearLayout header, scene, goals, goalRows, legend, modeCard, config, quickOptions, launch, dock;
-    private TextView name, title, streak, xp, target, goalTitle, percent, review, configName, configDetail;
+    private TextView name, title, streak, xp, target, goalTitle, review, configName, configDetail;
     private TextView configDifficulty, launchText, wrongCount, achievementCount, error;
     private ImageView flame;
     private View xpFill, reviewRow, examCard;
     private GoalDial dial;
     private ModeTabs tabs;
     private int modeIndex, previousWidth, previousHeight;
-    private int requestNumber;
+    private volatile int requestNumber;
     private boolean ready;
 
     public HomeView(Context c) {
         super(c);
         act = (MainActivity) c;
         setOrientation(VERTICAL);
-        setBackground(new AmbientBackground());
         ScrollView scroll = new ScrollView(c);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
@@ -127,8 +126,15 @@ public class HomeView extends LinearLayout {
             launch.setMinimumHeight(dp(50 - compact * 5));
             int dockInset = dp(5 - compact) + extra / 36;
             dock.setPadding(dp(5), dockInset, dp(5), dockInset);
+            boolean stacked = panel < dp(268 * getResources().getConfiguration().fontScale);
             for (int i = 0; i < dock.getChildCount(); i++) {
-                dock.getChildAt(i).setMinimumHeight(dp(58 - compact * 10));
+                LinearLayout item = (LinearLayout) dock.getChildAt(i);
+                item.setMinimumHeight(dp(58 - compact * 10));
+                item.setOrientation(stacked ? VERTICAL : HORIZONTAL);
+                LinearLayout labels = (LinearLayout) item.getChildAt(2);
+                for (int j = 0; j < labels.getChildCount(); j++) {
+                    ((TextView) labels.getChildAt(j)).setGravity(stacked ? Gravity.CENTER : Gravity.START);
+                }
             }
             ((LayoutParams) dock.getLayoutParams()).topMargin = gap + dp(3 - compact * 3);
         }
@@ -192,10 +198,7 @@ public class HomeView extends LinearLayout {
         heading.addView(Ui.icon(act, "chevron", 14, Ui.CYAN));
         goals.addView(heading);
         goalRows = row();
-        dial = new GoalDial(act, RING_COLORS);
-        percent = text("—", 14, Ui.TXT, true);
-        percent.setGravity(Gravity.CENTER);
-        dial.addView(percent, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        dial = new GoalDial(act, null, RING_COLORS);
         goalRows.addView(dial);
         legend = column();
         String[] labels = {"答题", "新学", "对局"};
@@ -461,14 +464,17 @@ public class HomeView extends LinearLayout {
         new Thread(() -> {
             try {
                 JSONObject stats = router.dispatch("/stats/daily", "GET", null);
+                if (request != requestNumber) return;
                 JSONObject daily = stats.optJSONObject("daily");
                 JSONObject summary = router.dispatch("/wrongbook", "GET", null).optJSONObject("summary");
+                if (request != requestNumber) return;
                 JSONObject due;
                 try {
                     due = router.dispatch("/review/due", "POST", new JSONObject().put("book", book));
                 } catch (Exception unavailable) {
                     due = null;
                 }
+                if (request != requestNumber) return;
                 JSONObject reviewData = due;
                 long days = exam == null ? 0 : daysToExam(exam);
                 String hint = exam == null ? "" : roundHint(router, book, daily, days);
@@ -525,7 +531,7 @@ public class HomeView extends LinearLayout {
         boolean done = ratios[0] == 1 && ratios[1] == 1 && ratios[2] == 1;
         goalTitle.setText(done ? "今日目标已完成" : "今日目标");
         goalTitle.setTextColor(done ? Ui.GREEN : Ui.TXT);
-        percent.setText((done ? 100 : Math.min(value, 99)) + "%");
+        dial.setPercent(done ? 100 : Math.min(value, 99));
     }
 
     private float showGoal(int index, int current, int goal) {
@@ -612,7 +618,6 @@ public class HomeView extends LinearLayout {
 
     @Override protected void onDetachedFromWindow() {
         requestNumber++;
-        if (getBackground() instanceof AmbientBackground) ((AmbientBackground) getBackground()).stop();
         super.onDetachedFromWindow();
     }
 

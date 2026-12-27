@@ -47,7 +47,6 @@ public class AchievementsView extends LinearLayout {
         super(c);
         act = (MainActivity) c;
         setOrientation(VERTICAL);
-        setBackground(new AmbientBackground());
         addView(Ui.header(c, "成就墙", act::onBackPressed));
         ScrollView scroll = new ScrollView(c);
         scroll.setVerticalScrollBarEnabled(false);
@@ -150,7 +149,6 @@ public class AchievementsView extends LinearLayout {
         int accent = unlocked ? Ui.CYAN : Ui.MUT;
         LinearLayout card = new LinearLayout(act);
         card.setOrientation(VERTICAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(12), dp(12), dp(12), dp(13));
         card.setBackground(unlocked ? Ui.gradient(18, 0xffffffff, 0xffe0efff, 45) : Ui.glass(18));
         LinearLayout badges = new LinearLayout(act);
@@ -205,7 +203,6 @@ public class AchievementsView extends LinearLayout {
 
     @Override protected void onDetachedFromWindow() {
         requestNumber++;
-        if (getBackground() instanceof AmbientBackground) ((AmbientBackground) getBackground()).stop();
         super.onDetachedFromWindow();
     }
 
