@@ -254,6 +254,8 @@ public final class Ui {
      * event so it does not have to wait behind another frame in the main queue. */
     public static void answerButton(View v) {
         v.setSoundEffectsEnabled(false);
+        // Prepare the release animator while binding the question, outside ACTION_DOWN.
+        v.animate().setInterpolator(RELEASE).setDuration(125);
         navigationButton(v);
     }
 

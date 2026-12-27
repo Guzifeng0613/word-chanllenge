@@ -70,7 +70,9 @@ public class BattleView extends FrameLayout {
     private String mode;
     private String book;
     private String difficulty;
-    private RunState runState = new RunState();
+    // Only BackendRouter needs a mutable RunState. Pass its snapshots back unchanged
+    // so the UI thread never has to copy every word in a long run on each tap.
+    private JSONObject runState = new RunState().toJson();
     private int layer = 1;
     private int enc = 0;                  // V12.0：本层内第几场（0 起），过层归零
     private int layerEncTotal = 1;        // 本层总场数（后端下发 layer_enc_total）
@@ -154,6 +156,8 @@ public class BattleView extends FrameLayout {
     private final GradientDrawable questionGlass = Ui.glass(24);
     private final GradientDrawable questionRight = Ui.card(24, 0xFFF0FCF6, 1, 0xFF9FDAC2);
     private final GradientDrawable questionWrong = Ui.card(24, 0xFFFFF2F2, 1, 0xFFFFBEC1);
+    private final GradientDrawable pickedRight = Ui.card(17, 0xFFD7F9E7, 2, Ui.GREEN);
+    private final GradientDrawable pickedWrong = Ui.card(17, 0xFFFFE1E4, 2, Ui.RED);
     private BattleClock clock;
     private BattleEffects effects;
     private EditText spellInput;
@@ -798,7 +802,7 @@ public class BattleView extends FrameLayout {
         scroll.scrollTo(0, 0);
         book = act.book;
         difficulty = act.difficulty;
-        runState = new RunState();
+        runState = new RunState().toJson();
         layer = 1;
         enc = 0;          // V12.0：本层场次归零
         layerEncTotal = 1;
@@ -1116,7 +1120,7 @@ public class BattleView extends FrameLayout {
         boolean adaptive = "adaptive".equals(difficulty);
         return params("layer", layer, "mode", mode, "book", "all".equals(book) ? null : book,
                 "adaptive", adaptive, "difficulty", adaptive || "all".equals(difficulty) ? null : diffLevel(),
-                "run_state", runState.toJson(), "quick_level", "quick".equals(mode) ? act.quickLevel : null);
+                "run_state", runState, "quick_level", "quick".equals(mode) ? act.quickLevel : null);
     }
 
     private void nextQuiz() {
@@ -1169,7 +1173,7 @@ public class BattleView extends FrameLayout {
         }
         quiz = data;
         JSONObject state = quiz.optJSONObject("run_state");
-        if (state != null) runState = RunState.fromJson(state);
+        if (state != null) runState = state;
         feedback.hideNow();
         qbox.setBackground(questionGlass);
         qbox.setVisibility(VISIBLE);
@@ -1669,10 +1673,10 @@ public class BattleView extends FrameLayout {
             boolean isCorrect = vv.equalsIgnoreCase(c);
             boolean isPicked = vv.equalsIgnoreCase(p);
             if (isCorrect) {
-                v.setBackground(Ui.card(17, 0xFFD7F9E7, 2, Ui.GREEN));
+                if (v.getBackground() != pickedRight) v.setBackground(Ui.card(17, 0xFFD7F9E7, 2, Ui.GREEN));
                 setOptionTextColor(v, Ui.GREEN);
             } else if (isPicked) {
-                v.setBackground(Ui.card(17, 0xFFFFE1E4, 2, Ui.RED));
+                if (v.getBackground() != pickedWrong) v.setBackground(Ui.card(17, 0xFFFFE1E4, 2, Ui.RED));
                 setOptionTextColor(v, Ui.RED);
                 shake(v, 135);
             } else {
@@ -1750,12 +1754,16 @@ public class BattleView extends FrameLayout {
         }
         submittedOption = selected;
         if (selected != null) {
-            int color = correct ? Ui.GREEN : Ui.RED;
-            int fill = correct ? 0xFFD7F9E7 : 0xFFFFE1E4;
-            selected.setBackground(Ui.card(selected == spellInput ? 15 : 17, fill, 2, color));
-            int[] center = location(selected);
-            effects.release(releasing ? releaseX : center[0], releasing ? releaseY : center[1],
-                    correct, attackTarget(combo + 1), combo + 1);
+            GradientDrawable tint = correct ? pickedRight : pickedWrong;
+            tint.setCornerRadius(dp(selected == spellInput ? 15 : 17));
+            selected.setBackground(tint);
+            float x = releaseX, y = releaseY;
+            if (!releasing) {
+                int[] center = location(selected);
+                x = center[0];
+                y = center[1];
+            }
+            effects.release(x, y, correct, attackTarget(combo + 1), combo + 1);
         } else {
             qbox.setBackground(questionWrong);
         }
@@ -1800,7 +1808,7 @@ public class BattleView extends FrameLayout {
                         : (enemy.optBoolean("elite", false) ? "elite" : "normal"));
                 body.put("champion", enemy.optBoolean("champion", false));
             }
-            body.put("run_state", runState.toJson());
+            body.put("run_state", runState);
             request("/quiz/answer", body, result -> {
                 try {
                     if (result == null) {
@@ -1837,9 +1845,9 @@ public class BattleView extends FrameLayout {
         try {
             // 回传 run_state（含错词重现）
             JSONObject rs = res.optJSONObject("run_state");
-            if (rs != null) runState = RunState.fromJson(rs);
+            if (rs != null) runState = rs;
             boolean ok = res.optBoolean("correct", false);
-            if (spellInput != null) {
+            if (spellInput != null && spellInput.getBackground() != (ok ? pickedRight : pickedWrong)) {
                 spellInput.setBackground(Ui.card(15, ok ? 0xFFD7F9E7 : 0xFFFFE1E4, 2, ok ? Ui.GREEN : Ui.RED));
             }
             int damage = res.optInt("damage", 0);

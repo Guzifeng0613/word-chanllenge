@@ -31,7 +31,7 @@ final class BattleEffects extends View {
     private final float[] vx = new float[32], vy = new float[32], rotation = new float[32];
     private final float[] px = new float[24], py = new float[24], nx = new float[24], ny = new float[24];
     private final Runnable frame = this::advance;
-    private boolean scheduled;
+    private boolean scheduled, firstShotFrame;
     private long shotAt, dueAt, burstAt;
     private float sx, sy, ex, ey, comboX, comboY;
     private boolean positive, aimed, heavy, lethal, chain, selfHit, charge;
@@ -52,6 +52,7 @@ final class BattleEffects extends View {
         clear(true);
         if (!Ui.motion(getContext()) || !isShown()) return;
         shotAt = SystemClock.uptimeMillis();
+        firstShotFrame = true;
         sx = x;
         sy = y;
         positive = right;
@@ -113,6 +114,7 @@ final class BattleEffects extends View {
         pending = null;
         destination = null;
         shotAt = burstAt = dueAt = 0L;
+        firstShotFrame = false;
         aimed = chain = charge = heavy = lethal = selfHit = positive = false;
         if (settle && remaining != null) remaining.show(false);
         invalidate();
@@ -193,6 +195,7 @@ final class BattleEffects extends View {
             float age = now - shotAt;
             if (age < TOUCH) contact(c, age / TOUCH);
             if (aimed && age < flight + WAKE) trail(c, age);
+            firstShotFrame = false;
         }
         if (burstAt != 0) {
             float age = now - burstAt;
@@ -229,7 +232,7 @@ final class BattleEffects extends View {
         c.save();
         c.translate(sx, sy);
         float r = dp * (9 + (1 - power * power) * 25);
-        if (t > .095f) glow(c, r, power);
+        if (!firstShotFrame && t > .095f) glow(c, r, power);
         stroke(primary, power, 1 + 2 * power);
         c.drawCircle(0, 0, r, ink);
         stroke(secondary, power, 1.5f);
@@ -247,8 +250,8 @@ final class BattleEffects extends View {
         float head = progress * (.68f + .32f * progress);
         float fade = 1 - Math.max(0, age - flight) / WAKE;
         float tail = Math.max(0, head - .66f * fade);
-        // The first frame shows the touch and lock. Start tessellating once there is
-        // enough distance for a visible ribbon rather than drawing five tiny paths.
+        // Reserve the first frame for touch and lock. On a slow frame catch up directly
+        // to the current position so the projectile still has time to reach its target.
         if (progress < 1f) {
             c.save();
             c.translate(ex, ey);
@@ -259,7 +262,7 @@ final class BattleEffects extends View {
             c.drawArc(-r, -r, r, r, 196, 98, false, ink);
             c.restore();
         }
-        if (age < 15f || head - tail < .001f) return;
+        if (age < 15f || (firstShotFrame && age < 30f) || head - tail < .001f) return;
         // Sample the trajectory once per frame. Reuse its normals for the wake and both filaments.
         int n = px.length - 1;
         float dx = 1, dy = 0;

@@ -377,7 +377,7 @@ public class InteractionTimingTest {
                 }
                 assertTrue(asking());
                 assertNull(state("feedbackAction"));
-                RunState run = (RunState) state("runState");
+                RunState run = RunState.fromJson((JSONObject) state("runState"));
                 assertEquals(answered, run.drawnTotal);
                 int drawn = 0;
                 for (int count : run.drawn.values()) drawn += count;
