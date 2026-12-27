@@ -487,12 +487,7 @@ public class SettingsView extends LibraryPage {
 
     private void loadData() {
         if (act.router() == null) return;
-        load(() -> {
-            JSONObject stats = act.router().dispatch("/stats/daily", "GET", null);
-            JSONObject summary = act.router().dispatch("/wrongbook", "GET", null).optJSONObject("summary");
-            stats.put("wrong_total", summary == null ? 0 : summary.optInt("total"));
-            return stats;
-        }, stats -> {
+        load(() -> act.router().dispatch("/stats/daily", "GET", null), stats -> {
             if (page != 2) return;
             int level = stats.optInt("level", 1);
             int stage = GameConfig.titleStage(level);

@@ -10,16 +10,13 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.guzifeng.worddungeon.App;
 import com.guzifeng.worddungeon.MainActivity;
 
 import java.util.concurrent.Callable;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 
 /** 设置、回顾和复习共用的轻量页面。标题栏固定，列表可独立滚动。 */
 abstract class LibraryPage extends LinearLayout {
-    // 串行化这些页面的读写。换页后仍完成用户提交的写入，丢弃失效的界面回调。
-    private static final Executor DATA = Executors.newSingleThreadExecutor(r -> new Thread(r, "wd-library"));
     private int revision;
     final MainActivity act;
     final LinearLayout header;
@@ -50,7 +47,7 @@ abstract class LibraryPage extends LinearLayout {
     /** 一个页面只接收最后一次请求的结果，避免快速切换词书或统计周期时回跳。 */
     final <T> void load(Callable<T> query, Result<T> render, Runnable onError) {
         int token = ++revision;
-        DATA.execute(() -> {
+        App.DATA.execute(() -> {
             try {
                 T result = query.call();
                 act.main().post(() -> {

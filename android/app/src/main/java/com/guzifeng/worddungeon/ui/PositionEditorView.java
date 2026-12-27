@@ -377,7 +377,8 @@ public class PositionEditorView extends LibraryPage {
         question.setBackground(Ui.glass(24));
         LinearLayout time = row();
         time.addView(Ui.posBadge(act, "n."));
-        time.addView(new View(act), stretch());
+        // A plain View with wrap_content would consume the full preview height.
+        time.addView(new View(act), new LayoutParams(0, 1, 1f));
         time.addView(text("4.2 秒", 14, Ui.BLUE, true));
         question.addView(time);
         question.addView(gap(8));
@@ -459,7 +460,7 @@ public class PositionEditorView extends LibraryPage {
         objective.addView(Ui.icon(act, "target", 18, Ui.BLUE));
         objective.addView(gap(8));
         LinearLayout request = column();
-        request.addView(text("本场连击达到 4", 13, Ui.TXT, true));
+        request.addView(text("本局连击达到 4", 13, Ui.TXT, true));
         request.addView(text("进行中", 12, Ui.MUT, false));
         objective.addView(request, stretch());
         TextView sacrifice = centerText("献祭 40 词魂\n造成 45 伤害", 12, Ui.MUT, true);

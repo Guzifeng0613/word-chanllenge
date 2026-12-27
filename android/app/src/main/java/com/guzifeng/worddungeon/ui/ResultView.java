@@ -19,6 +19,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.guzifeng.worddungeon.App;
 import com.guzifeng.worddungeon.MainActivity;
 import com.guzifeng.worddungeon.core.GameConfig;
 import com.guzifeng.worddungeon.core.WordBank;
@@ -103,7 +104,7 @@ public class ResultView extends FrameLayout {
         Sfx.play(act, win ? Sfx.WIN : Sfx.FAIL);
 
         // 使用本局快照结算，避免快速再战后读到下一局词魂和选卡数。
-        new Thread(() -> {
+        App.DATA.execute(() -> {
             try {
                 JSONObject before;
                 try {
@@ -136,7 +137,7 @@ public class ResultView extends FrameLayout {
                     }
                 });
             }
-        }, "wd-finish-run").start();
+        });
     }
 
     /** 后端可能直接返回新成就，也可能只返回全量。快照缺失时不能把全部成就当成新解锁。 */

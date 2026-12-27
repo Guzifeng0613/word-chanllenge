@@ -62,7 +62,6 @@ public class BattleView extends FrameLayout {
     private int layerEncTotal = 1;        // 本层总场数（后端下发 layer_enc_total）
     private boolean layerFinal = false;    // 刚召唤的这场是否本层末场（后端下发 is_layer_final）
     private String layerName = "";        // 层名（后端下发）
-    private AmbientBackground ambient;   // 氛围背景引用，用于按层切辉光色相
     private int hp = 100;
     private int maxHp = 100;   // V12.9 体魄：最大生命（100 + 10×vigor）
     // V12.9 祭坛永久祝福（开局读 meta.altar，局内只读）
@@ -131,6 +130,7 @@ public class BattleView extends FrameLayout {
     private boolean meanHold;
     private FrameLayout answerArea;
     private LinearLayout qbox, enemyCard, playerHudBox;
+    private LinearLayout enemySection, comboSection, playerSection;
     private final GradientDrawable questionGlass = Ui.glass(24);
     private final GradientDrawable questionRight = Ui.card(24, 0xFFF0FCF6, 1, 0xFF9FDAC2);
     private final GradientDrawable questionWrong = Ui.card(24, 0xFFFFF2F2, 1, 0xFFFFBEC1);
@@ -174,8 +174,6 @@ public class BattleView extends FrameLayout {
         super(c);
         act = (MainActivity) c;
         compact = getResources().getConfiguration().screenHeightDp < 630;
-        ambient = new AmbientBackground(0);
-        setBackground(ambient);
 
         content = column();
         content.setPadding(dp(16), dp(6), dp(16), dp(10));
@@ -196,9 +194,13 @@ public class BattleView extends FrameLayout {
         LinearLayout page = column();
         page.setPadding(0, dpc(7), 0, dpc(10));
         scroll.addView(page, new LayoutParams(-1, -2));
-        buildEnemy(page);
+        enemySection = column();
+        buildEnemy(enemySection);
+        page.addView(enemySection);
         page.addView(new View(c), new LinearLayout.LayoutParams(-1, 0, .8f));
-        buildCombo(page);
+        comboSection = column();
+        buildCombo(comboSection);
+        page.addView(comboSection);
         buildQuestion(page);
         page.addView(spacer(compact ? 8 : 12));
         answerArea = new FrameLayout(c);
@@ -229,7 +231,7 @@ public class BattleView extends FrameLayout {
         pause.setOnClickListener(v -> onBack());
         top.addView(pause, new LinearLayout.LayoutParams(dp(46), dp(46)));
         top.addView(spacer(8));
-        topTxt = Ui.text(c, "", 16, Ui.TXT, true);
+        topTxt = Ui.text(c, "", compact ? 14 : 16, Ui.TXT, true);
         topTxt.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(topTxt, weight());
         top.addView(spacer(6));
@@ -391,7 +393,9 @@ public class BattleView extends FrameLayout {
         playerHudBox.addView(spacer(4));
         soulNum = Ui.text(c, "", 13, Ui.GOLD, true);
         playerHudBox.addView(soulNum);
-        content.addView(playerHudBox);
+        playerSection = column();
+        playerSection.addView(playerHudBox);
+        content.addView(playerSection);
     }
 
     private BattleMessage message(String position) {
@@ -404,6 +408,15 @@ public class BattleView extends FrameLayout {
     @Override protected void onMeasure(int w, int h) {
         int width = MeasureSpec.getSize(w);
         content.getLayoutParams().width = width > dp(620) ? dp(620) : LayoutParams.MATCH_PARENT;
+        // adjustResize 会在键盘展开后给出实际可用高度。按空间逐级收起辅助信息，
+        // 让题干、倒计时和输入框同时可见，不改变当前模式本身的显隐状态。
+        int height = MeasureSpec.getSize(h);
+        boolean typing = spellInput != null && spellInput.hasFocus();
+        enemySection.setVisibility(typing && height < dp(550) ? GONE : VISIBLE);
+        comboSection.setVisibility(typing && height < dp(420) ? GONE : VISIBLE);
+        boolean small = typing && height < dp(380);
+        playerSection.setVisibility(small ? GONE : VISIBLE);
+        promptTxt.setVisibility(small ? GONE : VISIBLE);
         super.onMeasure(w, h);
     }
 
@@ -552,7 +565,7 @@ public class BattleView extends FrameLayout {
         bonusDamageMult = 1;
         bonusTime = 0;
         goalKind = "";
-        ambient.setLayer(1);
+        act.setBattleLayer(1);
         scroll.scrollTo(0, 0);
         book = act.book;
         difficulty = act.difficulty;
@@ -688,7 +701,7 @@ public class BattleView extends FrameLayout {
                 layerEncTotal = Math.max(1, e.optInt("layer_enc_total", 1));
                 layerFinal = e.optBoolean("is_layer_final", false);
                 layerName = e.optString("layer_name", "");
-                ambient.setLayer(layer);
+                act.setBattleLayer(layer);
             }
             String name = e.optString("name", "词魔");
             enemyName.setText(name);
@@ -2226,8 +2239,8 @@ public class BattleView extends FrameLayout {
         header.setGravity(Gravity.CENTER);
         panel.addView(header);
         TextView detail = Ui.text(c, message, 14, Ui.MUT, false);
-        if (android.os.Build.VERSION.SDK_INT >= 23) {
-            detail.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            detail.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
         }
         detail.setGravity(Gravity.CENTER);
         detail.setPadding(0, dp(8), 0, dp(20));
@@ -2297,7 +2310,6 @@ public class BattleView extends FrameLayout {
         deferred = null;
         main.removeCallbacksAndMessages(null);
         clock.stop();
-        ambient.stop();
         hideKeyboard();
         releaseTts();
         super.onDetachedFromWindow();

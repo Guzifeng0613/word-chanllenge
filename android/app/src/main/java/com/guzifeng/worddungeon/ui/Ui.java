@@ -149,15 +149,6 @@ public final class Ui {
         return b;
     }
 
-    public static TextView goldBadge(Context c, String s, int sizeDp) {
-        TextView t = text(c, s, sizeDp * 0.4f, 0xFF674100, true);
-        t.setGravity(Gravity.CENTER);
-        t.setBackground(gradient(999, 0xFFFFF2C2, 0xFFFFCE69, 45));
-        int px = dp(c, sizeDp);
-        t.setLayoutParams(new LinearLayout.LayoutParams(px, px));
-        return t;
-    }
-
     /** Returns the track and fill. A single weighted child needs a fixed weight sum. */
     public static View[] bar(Context c, float pct01, int start, int end, int height) {
         LinearLayout track = new LinearLayout(c);
@@ -254,17 +245,5 @@ public final class Ui {
             }
             return false;
         });
-    }
-
-    public static void entrance(View v, long delay) {
-        if (!motion(v.getContext())) return;
-        v.setAlpha(0f);
-        v.setTranslationY(dp(v.getContext(), 8));
-        v.animate().alpha(1f).translationY(0).setStartDelay(delay).setDuration(220)
-                .setInterpolator(EASE).start();
-    }
-
-    public static void ctaGlow(View v) {
-        pressable(v);
     }
 }

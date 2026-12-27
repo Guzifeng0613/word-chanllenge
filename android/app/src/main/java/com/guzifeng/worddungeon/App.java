@@ -11,6 +11,9 @@ import java.io.StringWriter;
 
 /** 全局 Application：持进程级 Context；未捕获异常落盘 crash.log（下次启动自诊断显示） */
 public class App extends Application {
+    /** Keep pending writes ahead of subsequent screen reads, including after recreation. */
+    public static final java.util.concurrent.Executor DATA =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "wd-progress"));
     private static final String TAG = "WordDungeon";
     private static final String CRASH_LOG = "crash.log";
     private static App instance;

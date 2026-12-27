@@ -136,13 +136,24 @@ public class SrsEngine {
         }
     }
 
+    private static boolean inWrongBook(WordRec record) {
+        return record.wrongCount > 0 || "LEARNING".equals(record.state);
+    }
+
+    /** The dashboard only needs the count, not the sorted entries and definitions. */
+    public static int wrongBookSize(Map<String, WordRec> progress) {
+        int count = 0;
+        for (WordRec record : progress.values()) if (inWrongBook(record)) count++;
+        return count;
+    }
+
     public static List<WrongRow> wrongBook(Map<String, WordRec> progress) {
         WordBank bank = WordBank.get();
         List<WrongRow> rows = new ArrayList<>();
         for (Map.Entry<String, WordRec> e : progress.entrySet()) {
             String word = e.getKey();
             WordRec r = e.getValue();
-            if (r.wrongCount > 0 || "LEARNING".equals(r.state)) {
+            if (inWrongBook(r)) {
                 WordEntry en = bank.entry(word);
                 String pos = en == null ? "" : en.p;
                 String mean = en == null ? "" : en.m;

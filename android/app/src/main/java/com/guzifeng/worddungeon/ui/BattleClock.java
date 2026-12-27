@@ -1,25 +1,29 @@
 package com.guzifeng.worddungeon.ui;
 
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.View;
+import android.view.animation.LinearInterpolator;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 
 /**
- * 问题倒计时。截止时刻为唯一时间源，帧率、主线程繁忙或调整窗口不会改变答题时间。
- * 数字只在值变化时更新，进度只重画自身，避免每帧重新测量整张题目卡。
+ * 截止时间只由系统单调时钟决定。进度条平移交给渲染线程，文字只在秒数变化时更新。
+ * 暂停、窗口变化或系统缩放动画时，始终按真实剩余时间校准进度。
  */
-final class BattleClock extends View {
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+final class BattleClock extends FrameLayout {
+    private static final LinearInterpolator LINEAR = new LinearInterpolator();
+    private final View fill;
+    private final GradientDrawable tint;
     private final TextView label;
     private final Handler main;
     private final Runnable timeout;
     private final Runnable tick = this::tick;
     private long duration, left, deadline;
-    private boolean running, smooth;
+    private boolean running, smooth, danger;
     private int tickSecond;
 
     BattleClock(Context c, Handler handler, TextView label, Runnable onTimeout) {
@@ -27,14 +31,19 @@ final class BattleClock extends View {
         main = handler;
         this.label = label;
         timeout = onTimeout;
-        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        setBackground(Ui.pill(Ui.BG_PILL, 0));
+        setClipToOutline(true);
+        tint = Ui.pill(Ui.BLUE, 0);
+        fill = new View(c);
+        fill.setBackground(tint);
+        addView(fill, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
     void start(double seconds) {
         stop();
         duration = left = Math.max(0L, Math.round(seconds * 1000));
         tickSecond = -1;
-        smooth = Ui.motion(getContext());
         int visibility = duration == 0 ? GONE : VISIBLE;
         setVisibility(visibility);
         label.setVisibility(visibility);
@@ -45,6 +54,10 @@ final class BattleClock extends View {
         if (running || duration == 0) return;
         running = true;
         deadline = SystemClock.uptimeMillis() + left;
+        // A scaled system animation would run ahead of or behind the quiz.
+        smooth = Ui.motion(getContext()) && Settings.Global.getFloat(getContext().getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 1f;
+        if (smooth) syncFill();
         tick();
     }
 
@@ -54,7 +67,7 @@ final class BattleClock extends View {
         main.removeCallbacks(tick);
         main.removeCallbacks(timeout);
         label.setTextColor(Ui.MUT);
-        invalidate();
+        syncFill();
         return left / 1000d;
     }
 
@@ -62,10 +75,31 @@ final class BattleClock extends View {
         return running ? Math.max(0, deadline - SystemClock.uptimeMillis()) : left;
     }
 
+    private void syncFill() {
+        fill.animate().cancel();
+        int width = getWidth();
+        if (width == 0 || duration == 0) return;
+        long time = remaining();
+        fill.setTranslationX(width * (time / (float) duration - 1f));
+        if (smooth && running && time > 0) {
+            fill.animate().translationX(-width).setInterpolator(LINEAR).setDuration(time).start();
+        }
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w != oldw) syncFill();
+    }
+
     private void tick() {
         if (!running) return;
-        left = remaining();
-        boolean danger = left <= 2000;
+        long now = SystemClock.uptimeMillis();
+        left = Math.max(0, deadline - now);
+        boolean critical = left <= 2000;
+        if (critical != danger) {
+            danger = critical;
+            tint.setColor(danger ? Ui.RED : Ui.BLUE);
+        }
         int seconds = (int) ((left + 999) / 1000);
         int tenths = (int) ((left + 99) / 100);
         if (danger && seconds != tickSecond && seconds > 0) {
@@ -74,24 +108,13 @@ final class BattleClock extends View {
         }
         label.setTextColor(danger ? Ui.RED : Ui.BLUE);
         label.setText(danger ? (tenths / 10) + "." + (tenths % 10) + " 秒" : seconds + " 秒");
-        invalidate();
-        if (left <= 0) {
+        if (!smooth || left == 0) syncFill();
+        if (left == 0) {
             main.postDelayed(timeout, 60);
         } else {
             long unit = danger ? 100 : 1000;
-            main.postDelayed(tick, (left - 1) % unit + 1);
+            main.postAtTime(tick, now + (left - 1) % unit + 1);
         }
-    }
-
-    @Override protected void onDraw(Canvas canvas) {
-        float w = getWidth(), h = getHeight(), r = h / 2;
-        long time = remaining();
-        paint.setColor(Ui.BG_PILL);
-        canvas.drawRoundRect(0, 0, w, h, r, r, paint);
-        if (time <= 0 || duration == 0) return;
-        paint.setColor(time <= 2000 ? Ui.RED : Ui.BLUE);
-        canvas.drawRoundRect(0, 0, w * time / duration, h, r, r, paint);
-        if (smooth && running) postInvalidateOnAnimation();
     }
 
     @Override protected void onDetachedFromWindow() {

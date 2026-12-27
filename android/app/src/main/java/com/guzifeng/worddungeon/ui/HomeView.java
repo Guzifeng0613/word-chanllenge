@@ -18,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.guzifeng.worddungeon.App;
 import com.guzifeng.worddungeon.MainActivity;
 import com.guzifeng.worddungeon.core.GameConfig;
 import com.guzifeng.worddungeon.server.BackendRouter;
@@ -126,7 +127,9 @@ public class HomeView extends LinearLayout {
             launch.setMinimumHeight(dp(50 - compact * 5));
             int dockInset = dp(5 - compact) + extra / 36;
             dock.setPadding(dp(5), dockInset, dp(5), dockInset);
-            boolean stacked = panel < dp(268 * getResources().getConfiguration().fontScale);
+            float textScale = getResources().getConfiguration().fontScale;
+            // 每项占用图标、间距和至多 4 个汉字。字号放大时仍尽量保持单行底栏。
+            boolean stacked = (panel - dp(10)) / 3 < dp(34 + 47 * textScale);
             for (int i = 0; i < dock.getChildCount(); i++) {
                 LinearLayout item = (LinearLayout) dock.getChildAt(i);
                 item.setMinimumHeight(dp(58 - compact * 10));
@@ -461,27 +464,18 @@ public class HomeView extends LinearLayout {
             examCard = null;
         }
 
-        new Thread(() -> {
+        App.DATA.execute(() -> {
+            if (request != requestNumber) return;
             try {
                 JSONObject stats = router.dispatch("/stats/daily", "GET", null);
                 if (request != requestNumber) return;
                 JSONObject daily = stats.optJSONObject("daily");
-                JSONObject summary = router.dispatch("/wrongbook", "GET", null).optJSONObject("summary");
-                if (request != requestNumber) return;
-                JSONObject due;
-                try {
-                    due = router.dispatch("/review/due", "POST", new JSONObject().put("book", book));
-                } catch (Exception unavailable) {
-                    due = null;
-                }
-                if (request != requestNumber) return;
-                JSONObject reviewData = due;
                 long days = exam == null ? 0 : daysToExam(exam);
                 String hint = exam == null ? "" : roundHint(router, book, daily, days);
                 act.main().post(() -> {
                     if (request != requestNumber || act.screen() != MainActivity.Screen.HOME) return;
-                    bindStats(stats, summary);
-                    bindReview(reviewData);
+                    bindStats(stats);
+                    bindReview(stats);
                     if (exam != null) addExam(days, hint);
                 });
             } catch (Exception e) {
@@ -491,10 +485,10 @@ public class HomeView extends LinearLayout {
                     reviewRow.setVisibility(GONE);
                 });
             }
-        }, "wd-home-stats").start();
+        });
     }
 
-    private void bindStats(JSONObject stats, JSONObject summary) {
+    private void bindStats(JSONObject stats) {
         int level = stats.optInt("level", 1);
         int experience = stats.optInt("xp", 0);
         int needed = Math.max(1, stats.optInt("xp_needed", 120));
@@ -517,7 +511,7 @@ public class HomeView extends LinearLayout {
         updateBook();
         JSONArray ach = stats.optJSONArray("ach");
         achievementCount.setText((ach == null ? 0 : ach.length()) + " / " + AchievementsView.ACH_DEFS.length);
-        wrongCount.setText((summary == null ? 0 : summary.optInt("total", 0)) + " 词");
+        wrongCount.setText(stats.optInt("wrong_total") + " 词");
         JSONObject daily = stats.optJSONObject("daily");
         goals.setVisibility(daily == null ? GONE : VISIBLE);
         if (daily == null) return;
@@ -550,9 +544,8 @@ public class HomeView extends LinearLayout {
     }
 
     private void bindReview(JSONObject due) {
-        reviewRow.setVisibility(due == null ? GONE : VISIBLE);
-        if (due == null) return;
-        int count = due.optInt("learning_count") + due.optInt("review_count");
+        reviewRow.setVisibility(VISIBLE);
+        int count = due.optInt("due_learning") + due.optInt("due_graduated");
         int quota = due.optInt("review_quota");
         int done = due.optInt("review_done");
         if (count == 0) {
@@ -561,7 +554,9 @@ public class HomeView extends LinearLayout {
             review.setText("今日已复习 " + quota + " 词，剩余 " + count + " 词顺延至明日");
         } else {
             String progress = quota > 0 ? done + "/" + quota : String.valueOf(done);
-            review.setText("今日复习 " + progress + " · 到期 " + count + " 词"
+            boolean narrow = getResources().getConfiguration().screenWidthDp
+                    < 320 * getResources().getConfiguration().fontScale;
+            review.setText((narrow ? "复习 " : "今日复习 ") + progress + " · 到期 " + count + " 词"
                     + (count > REVIEW_HEAVY_THRESHOLD ? "，可分批" : ""));
         }
         reviewRow.setEnabled(true);

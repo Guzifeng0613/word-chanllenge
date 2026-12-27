@@ -21,6 +21,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.guzifeng.worddungeon.server.BackendRouter;
 import com.guzifeng.worddungeon.ui.AchievementsView;
 import com.guzifeng.worddungeon.ui.AltarView;
+import com.guzifeng.worddungeon.ui.AmbientBackground;
 import com.guzifeng.worddungeon.ui.PositionEditorView;
 import com.guzifeng.worddungeon.ui.BattleView;
 import com.guzifeng.worddungeon.ui.HomeView;
@@ -43,6 +44,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String TAG = "WordDungeon";
 
     private FrameLayout root;
+    private final AmbientBackground wallpaper = new AmbientBackground();
     private BackendRouter router;
     private volatile boolean backendReady = false;
     private String backendErr = null;
@@ -111,7 +113,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         root = new FrameLayout(this);
-        root.setBackground(new com.guzifeng.worddungeon.ui.AmbientBackground());
+        root.setBackground(wallpaper);
         setContentView(root);
         WindowInsetsControllerCompat systemBars = WindowCompat.getInsetsController(getWindow(), root);
         systemBars.setAppearanceLightStatusBars(true);
@@ -131,7 +133,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         // 后端后台线程初始化（词库解析 + SQLite），不阻塞 UI
-        new Thread(() -> {
+        App.DATA.execute(() -> {
             try {
                 router = new BackendRouter(getApplicationContext());
                 backendReady = true;
@@ -145,7 +147,7 @@ public class MainActivity extends AppCompatActivity {
                 home.onBackendState(backendReady, backendErr);
                 if (backendReady && screen != Screen.BATTLE) refreshScreen();
             });
-        }, "wd-backend-init").start();
+        });
     }
 
     public BackendRouter router() {
@@ -217,7 +219,7 @@ public class MainActivity extends AppCompatActivity {
         new android.app.AlertDialog.Builder(this)
                 .setTitle("恢复学习数据？")
                 .setMessage("将从备份恢复 " + prog + " 条单词记录。\n当前所有进度将被覆盖，且不可撤销。")
-                .setPositiveButton("恢复", (d, w) -> new Thread(() -> {
+                .setPositiveButton("恢复", (d, w) -> App.DATA.execute(() -> {
                     try {
                         router.restoreBackup(root);
                         main.post(() -> {
@@ -228,7 +230,7 @@ public class MainActivity extends AppCompatActivity {
                         Log.e(TAG, "恢复失败", e);
                         main.post(() -> Toast.makeText(this, "恢复失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
                     }
-                }, "wd-restore").start())
+                }))
                 .setNegativeButton("取消", null)
                 .show();
     }
@@ -236,6 +238,10 @@ public class MainActivity extends AppCompatActivity {
     /** V13.0：根容器（彩蛋全屏动画挂载用）。 */
     public FrameLayout root() {
         return root;
+    }
+
+    public void setBattleLayer(int layer) {
+        if (screen == Screen.BATTLE) wallpaper.setLayer(layer);
     }
 
     /** GAP-08：冷启恢复用户上次的词书/难度/快刷档选择。 */
@@ -353,6 +359,7 @@ public class MainActivity extends AppCompatActivity {
             history.push(previous);
         }
         screen = target;
+        if (target != Screen.BATTLE) wallpaper.setLayer(1);
         if (!first) root.getChildAt(0).clearAnimation();
         root.removeAllViews();
         root.addView(next, new FrameLayout.LayoutParams(
@@ -400,6 +407,11 @@ public class MainActivity extends AppCompatActivity {
         } else if (screen != Screen.WRONGBOOK || !wrongbook.onBack()) {
             navigate(history.isEmpty() ? Screen.HOME : history.pop(), true);
         }
+    }
+
+    @Override protected void onPause() {
+        if (screen == Screen.BATTLE && battle != null) battle.onHostPause();
+        super.onPause();
     }
 
     @Override protected void onDestroy() {

@@ -320,10 +320,10 @@ public class ProgressStore extends SQLiteOpenHelper {
         return n;
     }
 
-    /** 今日统计：答题数、正确数。 */
+    /** 对局打卡记录由 dailyRun 单独统计，不计为额外答对的一题。 */
     public int[] dailyStats(long today0Sec) {
         SQLiteDatabase db = getReadableDatabase();
-        Cursor c = db.rawQuery("SELECT COUNT(*), SUM(correct) FROM answers WHERE user_id=? AND ts>=?",
+        Cursor c = db.rawQuery("SELECT COUNT(*), SUM(correct) FROM answers WHERE user_id=? AND ts>=? AND word!='__run__'",
                 new String[]{String.valueOf(LOCAL_USER_ID), String.valueOf(today0Sec)});
         int total = 0, correct = 0;
         if (c.moveToFirst()) {

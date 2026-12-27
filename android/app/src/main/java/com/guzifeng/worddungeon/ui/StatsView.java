@@ -261,15 +261,6 @@ public class StatsView extends LibraryPage {
             this.info = info;
             scale = getResources().getDisplayMetrics().density;
             dash = new DashPathEffect(new float[]{4 * scale, 4 * scale}, 0);
-            setFocusable(true);
-            setOnClickListener(v -> {
-                if (sum == 0) return;
-                int index = tapped >= 0 ? tapped : (selected + 1) % active;
-                selected = index == selected ? -1 : index;
-                tapped = -1;
-                displayCaption();
-                invalidate();
-            });
         }
 
         void update(RunSeries s, int range, int dailyGoal) {
@@ -302,6 +293,7 @@ public class StatsView extends LibraryPage {
                     : sum + " 局  ·  " + won + " 胜";
             if (sum == 0) caption = goal > 0 ? "每日目标 " + goal + " 题" : "暂无记录";
             setClickable(sum > 0);
+            setFocusable(sum > 0);
             displayCaption();
             geometry();
             invalidate();
@@ -314,13 +306,26 @@ public class StatsView extends LibraryPage {
                     + (sum > 0 ? "，点按查看数据" : ""));
         }
 
-        @Override public boolean onTouchEvent(MotionEvent event) {
+        @Override public boolean performClick() {
+            if (!isClickable() || active == 0 || sum == 0) return false;
+            int index = tapped >= 0 ? tapped : (selected + 1) % active;
+            selected = index == selected ? -1 : index;
+            tapped = -1;
+            displayCaption();
+            invalidate();
+            super.performClick();
+            return true;
+        }
+
+        // Only record which data point was tapped. View handles click vs. scroll,
+        // cancellation and keyboard / accessibility activation through performClick.
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) tapped = -1;
             if (event.getActionMasked() == MotionEvent.ACTION_UP && slot > 0 && active > 0) {
                 int index = Math.round((event.getX() - left) / slot);
                 tapped = Math.min(active - 1, Math.max(0, index));
             }
-            return super.onTouchEvent(event);
+            return super.dispatchTouchEvent(event);
         }
 
         @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {

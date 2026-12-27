@@ -23,9 +23,6 @@ public final class AmbientBackground extends Drawable {
     private Shader sky, sunlight, crest, lake;
     private int layer;
 
-    public AmbientBackground() {}
-    public AmbientBackground(int ignoredParticleCount) {}
-
     public void setLayer(int floor) {
         int next = Math.min(LIGHT.length - 1, Math.max(0, floor - 1));
         if (next == layer) return;
@@ -76,8 +73,6 @@ public final class AmbientBackground extends Drawable {
         canvas.drawPath(lower, paint);
         canvas.restore();
     }
-
-    public void stop() { /* No frame callbacks are registered. */ }
 
     @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
     @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }

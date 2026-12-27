@@ -610,6 +610,10 @@ public class BackendRouter {
         out.put("souls", meta.optInt("souls", 0));
         out.put("due_learning", dueLearning);
         out.put("due_graduated", dueGraduated);
+        SharedPreferences rp = prefs();
+        out.put("review_quota", reviewQuota(rp));
+        out.put("review_done", reviewDone(rp));
+        out.put("wrong_total", SrsEngine.wrongBookSize(progress));
         out.put("new_today", newToday);
         out.put("new_cap", DAILY_NEW_WORDS);
         out.put("target_rate", 0.85);
@@ -657,10 +661,12 @@ public class BackendRouter {
         store.insertAnswer("__run__", "run", true, 0, nowSec);
         markStreak(meta, today0Sec);
         if ("campaign".equals(mode)) {
-            unlock(meta, "first_win");
-            if (layer >= 1) unlock(meta, "boss1");
-            if (layer >= 2) unlock(meta, "boss2");
-            if (layer >= 3) unlock(meta, "boss3");
+            // 失败结算时 layer 是未通过的当前层，不能直接当作已击败的守卫数。
+            int cleared = win ? layer : layer - 1;
+            if (win && cleared >= GameConfig.LAYER_COUNT) unlock(meta, "first_win");
+            if (cleared >= 1) unlock(meta, "boss1");
+            if (cleared >= 2) unlock(meta, "boss2");
+            if (cleared >= 3) unlock(meta, "boss3");
         }
         if (maxCombo >= 10) unlock(meta, "combo10");
         int correct = b.optInt("correct", 0);

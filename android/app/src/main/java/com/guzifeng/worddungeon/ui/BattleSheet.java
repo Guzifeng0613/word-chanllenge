@@ -13,12 +13,11 @@ abstract class BattleSheet extends FrameLayout {
     final LinearLayout panel;
     final TextView subtitle;
     private final ScrollView scroll;
-    private final AmbientBackground backdrop = new AmbientBackground(0);
 
     BattleSheet(Context c, String icon, String title, String detail, int tint) {
         super(c);
         setClickable(true);
-        setBackground(backdrop);
+        setBackground(new AmbientBackground());
         scroll = new ScrollView(c);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
@@ -61,7 +60,6 @@ abstract class BattleSheet extends FrameLayout {
     }
 
     @Override protected void onDetachedFromWindow() {
-        backdrop.stop();
         panel.animate().cancel();
         super.onDetachedFromWindow();
     }
