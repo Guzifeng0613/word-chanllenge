@@ -1,732 +1,741 @@
 package com.guzifeng.worddungeon.ui;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.graphics.LinearGradient;
-import android.graphics.Shader;
-import android.graphics.Typeface;
-import android.text.TextUtils;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.drawable.GradientDrawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
+import android.view.animation.PathInterpolator;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.guzifeng.worddungeon.App;
 import com.guzifeng.worddungeon.MainActivity;
 import com.guzifeng.worddungeon.core.GameConfig;
+import com.guzifeng.worddungeon.server.BackendRouter;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** 主页（V7.0：home-banner 等级横幅 + launch-card 发射卡 + home-dock 三入口） */
+import java.util.Calendar;
+
+/** 首页。角色与今日目标共用一张景观卡，模式选择和底栏独立于学习数据刷新。 */
 public class HomeView extends LinearLayout {
 
-    private final MainActivity act;
-
-    private TextView lvlBadge, streakTxt, xpLab;
-    private TextView titleSub;   // V13.0：横幅副标题（称号动态名 + 4 阶样式）
-    private TextView goalTxt;   // R3：banner 内「今日目标进度」行（无数据时 GONE，只读消费 /stats/daily）
-    private android.animation.ObjectAnimator goalPulse;   // V13.19：全完成金色脉冲
-    private TextView reviewTxt; // V13.9：banner 内「今日复习建议」行（只读消费 /review/due，无到期时优雅隐藏）
-    /** V13.9：到期词超过此阈值时提示「量较大可分批」，不编造精确数字。 */
+    private static final String[] MODES = {"campaign", "endless", "quick"};
+    private static final String[] MODE_LABELS = {"远征", "无尽", "快刷"};
+    private static final String[] QUICK_LABELS = {"普通", "困难", "地狱"};
+    private static final int[] RING_COLORS = {0xff1377eb, 0xff00a284, 0xffee851f};
+    private static final int[] TITLE_COLORS = {Ui.TXT, Ui.CYAN, Ui.GOLD, Ui.PURPLE};
+    private static final int[] STREAK_COLORS = {Ui.MUT, Ui.ORANGE, Ui.RED, Ui.PURPLE};
     private static final int REVIEW_HEAVY_THRESHOLD = 60;
-    private View fillView;
-    private LinearLayout xpBarWrap;
-    private TextView modeDescLab;
-    private LinearLayout tabCampaign, tabEndless, tabQuick;
-    private LinearLayout cfgArea, quickArea;
-    private TextView cfgLineTxt, cfgCountTxt;
-    private TextView launchBtn;
-    private LinearLayout launchWrap;
-    private TextView wrongCntTxt, achCntTxt;
-    private TextView[] quickBtns = new TextView[3];
-    private View examCard;   // V13.3 考试倒计时卡：仅开启时创建，关闭即移除（无残留）
-    private String[] quickIds = {"normal", "hard", "hell"};
-    private String[] quickNames = {"普通", "困难", "地狱"};
 
-    private String pickMode = "campaign";
+    private final MainActivity act;
+    private final LinearLayout body, overview, actions;
+    private final LinearLayout[] quickTabs = new LinearLayout[QUICK_LABELS.length];
+    private final TextView[] goalValues = new TextView[RING_COLORS.length];
 
-    // V13.0：已应用的称号/火花阶段（避免重复启动无限呼吸动画）
-    private int appliedTitleStage = -1;
-    private int appliedSparkStage = -1;
+    private LinearLayout header, scene, goals, goalRows, modeCard, config, quickOptions, launch, dock;
+    private TextView title, streak, xp, target, goalTitle, percent, review, configName, configDetail;
+    private TextView configDifficulty, launchText, wrongCount, achievementCount, error;
+    private ImageView flame;
+    private View xpFill, reviewRow, examCard;
+    private GoalDial dial;
+    private ModeTabs tabs;
+    private int modeIndex, previousWidth, previousHeight;
+    private int requestNumber;
+    private boolean ready;
 
     public HomeView(Context c) {
         super(c);
         act = (MainActivity) c;
         setOrientation(VERTICAL);
-        setPadding(dp(18), dp(24), dp(18), dp(20));
-        setBackground(new AmbientBackground(28));   // V11.3 地下城氛围底
+        setBackground(new AmbientBackground());
+        ScrollView scroll = new ScrollView(c);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        addView(scroll, new LayoutParams(-1, -1));
 
-        buildBanner();
-        buildLaunchCard();
-        // 构造期即按默认 campaign 模式落定可见性，保证后端数据加载前后整体高度一致
-        updateLaunchCard();
+        body = column();
+        body.setGravity(Gravity.CENTER_VERTICAL);
+        scroll.addView(body, new FrameLayout.LayoutParams(-1, -2));
+        overview = column();
+        actions = column();
+        body.addView(overview);
+        body.addView(actions);
+
+        buildProfile();
+        buildLauncher();
         buildDock();
-        playEntrance();   // V11.3 入场仪式
+        ready = act.backendReady();
+        updateMode();
     }
 
-    // ── ① home-banner：等级圆徽 + 标题 + 连续天数 + XP 进度 ──
-    private void buildBanner() {
-        LinearLayout banner = new LinearLayout(getContext());
-        banner.setOrientation(VERTICAL);
-        banner.setPadding(dp(16), dp(16), dp(16), dp(14));
-        banner.setBackground(Ui.card(16, Ui.BG1, 1, Ui.LINE));
-
-        LinearLayout top = new LinearLayout(getContext());
-        top.setOrientation(HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        lvlBadge = Ui.goldBadge(getContext(), "1", 42);
-        singleLine(lvlBadge);
-        top.addView(lvlBadge);
-
-        LinearLayout titles = new LinearLayout(getContext());
-        titles.setOrientation(VERTICAL);
-        LinearLayout.LayoutParams tl = lp(0, -2, 1f);
-        titles.setLayoutParams(tl);
-        TextView h1 = Ui.text(getContext(), "单词地下城", 21, Ui.TXT, true);
-        h1.setTypeface(Typeface.DEFAULT_BOLD);
-        titles.addView(h1);
-        titleSub = Ui.text(getContext(), "词灵使 · 应试单词战斗", 11, 0xFF94A3B8, false);
-        titles.addView(titleSub);
-        top.addView(titles);
-
-        streakTxt = Ui.text(getContext(), "🔥 0 天", 13, 0xFF64748B, false);
-        singleLine(streakTxt);
-        top.addView(streakTxt);
-        banner.addView(top);
-
-        xpBarWrap = new LinearLayout(getContext());
-        xpBarWrap.setOrientation(HORIZONTAL);
-        xpBarWrap.setPadding(0, dp(4), 0, 0);
-        // 构造期一次性建好固定高度 XP 条容器；刷新只更新内部 fill 的 weight，
-        // 禁止 removeAllViews() 重建，从根上消除条容器高度变化
-        View[] barInit = Ui.bar(getContext(), 0f, 0xFF22C55E, 0xFF4ADE80, 7);
-        // V13.21：XP 进度条槽可见深蓝底（0xFF1E3A5F），与 banner 背景区分
-        barInit[0].setBackground(Ui.card(999, 0xFF1E3A5F, 0, 0));
-        xpBarWrap.addView(barInit[0]);
-        fillView = barInit[1];
-        banner.addView(xpBarWrap);
-
-        xpLab = Ui.text(getContext(), "0 / 120 XP · 目标成功率 85%", 10.5f, Ui.MUT, false);
-        xpLab.setPadding(0, dp(5), 0, 0);
-        singleLine(xpLab);
-        banner.addView(xpLab);
-
-        // R3：今日目标进度行（默认隐藏，refreshMeta 拿到 /stats/daily 后填充并显示）
-        goalTxt = Ui.text(getContext(), "", 10.5f, Ui.GOLD, false);
-        goalTxt.setPadding(0, dp(4), 0, 0);
-        singleLine(goalTxt);
-        goalTxt.setVisibility(GONE);
-        banner.addView(goalTxt);
-
-        // V13.9：今日复习建议行（只读 /review/due；dueNow=0 时隐藏，不占位）
-        reviewTxt = Ui.text(getContext(), "", 10.5f, Ui.CYAN, false);
-        // V13.20：浅蓝圆角卡片底（边框 0x223B82F6 + 填充 0x113B82F6）
-        reviewTxt.setBackground(Ui.card(10, 0x113B82F6, 1, 0x223B82F6));
-        reviewTxt.setPadding(dp(8), dp(4), dp(8), dp(4));
-        reviewTxt.setVisibility(GONE);
-        Ui.pressable(reviewTxt);   // V13.34：可点击按压反馈
-        banner.addView(reviewTxt);
-        addView(banner);
-        addView(spacer(12));
+    /** 适配窄屏、横屏和分屏。紧凑高度优先压缩插画，字体放大时整页仍可滚动。 */
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int w = MeasureSpec.getSize(widthSpec), h = MeasureSpec.getSize(heightSpec);
+        if (w != previousWidth || h != previousHeight) {
+            previousWidth = w;
+            previousHeight = h;
+            boolean split = w >= dp(600) && w > h;
+            int inset = w < dp(360) ? dp(12) : dp(16);
+            int gutter = Math.max(inset, (w - dp(split ? 1032 : 548)) / 2);
+            int panel = split ? (w - 2 * gutter - dp(20)) / 2 : w - 2 * gutter;
+            int extra = Math.max(0, Math.min(dp(245), h - dp(split ? 358 : 626)));
+            int gap = dp(10) + extra / 24;
+            int side = panel < dp(305) ? dp(12) : dp(17);
+            int top = dp(7) + extra / 19;
+            int art = Math.min(dp(109) + extra * 2 / 5, panel * 3 / 5);
+            body.setOrientation(split ? HORIZONTAL : VERTICAL);
+            body.setPadding(gutter, top, gutter, top + dp(4));
+            overview.setLayoutParams(new LayoutParams(split ? 0 : -1, -2, split ? 1 : 0));
+            LayoutParams right = new LayoutParams(split ? 0 : -1, -2, 1);
+            right.leftMargin = split ? dp(20) : 0;
+            right.topMargin = split ? 0 : gap;
+            actions.setLayoutParams(right);
+            header.setPadding(dp(3), 0, dp(3), gap / 2);
+            scene.setMinimumHeight(Math.max(dp(96), art));
+            scene.setPadding(side, dp(10), 0, dp(10));
+            goals.setPadding(side, gap, side, 0);
+            goalRows.setPadding(0, dp(7) + extra / 30, 0, gap);
+            int diameter = Math.min(panel / 3, dp(85) + extra / 11);
+            dial.setLayoutParams(new LayoutParams(diameter, diameter));
+            modeCard.setPadding(side - dp(2), gap, side - dp(2), gap);
+            int rowHeight = dp(64) + extra / 13;
+            config.setMinimumHeight(rowHeight);
+            quickOptions.setMinimumHeight(rowHeight);
+            dock.setPadding(dp(5), dp(5) + extra / 36, dp(5), dp(5) + extra / 36);
+            ((LayoutParams) dock.getLayoutParams()).topMargin = gap + dp(3);
+        }
+        super.onMeasure(widthSpec, heightSpec);
     }
 
-    // ── ② launch-card：模式 tab + 配置行/快刷档 + 金色开始按钮 ──
-    private void buildLaunchCard() {
-        LinearLayout card = new LinearLayout(getContext());
-        card.setOrientation(VERTICAL);
-        card.setPadding(dp(13), dp(13), dp(13), dp(13));
-        card.setBackground(Ui.gradient(16, Ui.CARD, Ui.CARD2, 90));
+    private void buildProfile() {
+        header = row();
+        TextView name = text("单词地下城", 26, Ui.TXT, true);
+        name.setMinHeight(dp(44));
+        name.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(name, share());
+        LinearLayout days = row();
+        days.setBackground(Ui.glass(18));
+        days.setPadding(dp(10), dp(7), dp(11), dp(7));
+        flame = Ui.icon(act, "flame", 17, Ui.ORANGE);
+        days.addView(flame);
+        days.addView(spacer(5));
+        streak = text("连续 — 天", 12.5f, Ui.MUT, true);
+        days.addView(streak);
+        header.addView(days);
+        overview.addView(header);
 
-        // mode-tabs
-        LinearLayout tabs = new LinearLayout(getContext());
-        tabs.setOrientation(HORIZONTAL);
-        tabCampaign = modeTab(tabs, "⚔️", "远征", 0xFF1D4ED8, 0xFF38BDF8);
-        tabEndless = modeTab(tabs, "🌀", "无尽", 0xFF7C3AED, 0xFFDB2777);
-        tabQuick = modeTab(tabs, "⚡", "快刷", 0xFFD97706, 0xFFFBBF24);
-        card.addView(tabs);
+        error = text("", 13, Ui.RED, false);
+        error.setPadding(dp(12), dp(10), dp(12), dp(10));
+        error.setBackground(Ui.glass(13));
+        error.setVisibility(GONE);
+        overview.addView(error);
 
-        // cfg-line / quick-levels 区（动态）
-        // 两区固定高度 48dp：模式切换时仅 VISIBLE/GONE 互换，总高度恒定
-        cfgArea = new LinearLayout(getContext());
-        cfgArea.setOrientation(VERTICAL);
-        cfgArea.setGravity(Gravity.CENTER_VERTICAL);
-        cfgArea.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(58)));
-        cfgLineTxt = Ui.text(getContext(), "词书 高考 · 难度 自适应", 13, Ui.TXT, true);
-        singleLine(cfgLineTxt);
-        cfgCountTxt = Ui.text(getContext(), "3674 词 ›", 11, Ui.GOLD, false);
-        singleLine(cfgCountTxt);
-        LinearLayout cfgRow = new LinearLayout(getContext());
-        cfgRow.setOrientation(HORIZONTAL);
-        cfgRow.setGravity(Gravity.CENTER_VERTICAL);
-        cfgRow.setPadding(dp(12), dp(10), dp(12), dp(10));
-        cfgRow.setBackground(Ui.card(10, Ui.BG_PILL, 1, Ui.LINE));
-        cfgRow.addView(cfgLineTxt, lp(0, -2, 1f));
-        cfgRow.addView(cfgCountTxt);
-        Ui.pressable(cfgRow);
-        cfgRow.setOnClickListener(v -> act.show(MainActivity.Screen.SETTINGS));
-        cfgArea.addView(cfgRow);
-        cfgArea.setVisibility(GONE);
-        card.addView(cfgArea);
+        LinearLayout card = column();
+        card.setBackground(Ui.glass(24));
+        card.setClipToOutline(true);
+        overview.addView(card);
+        scene = row();
+        scene.setBackground(new CastleScene());
+        LinearLayout identity = column();
+        title = text("词灵使", 20, Ui.TXT, true);
+        identity.addView(title);
+        identity.addView(spacer(9));
+        View[] bar = Ui.bar(act, 0, Ui.BLUE, 0xff41a6ff, 6);
+        bar[0].setBackground(Ui.pill(0xffd0e2f6, 0));
+        xpFill = bar[1];
+        identity.addView(bar[0]);
+        identity.addView(spacer(5));
+        xp = text("— / — XP", 13, Ui.CYAN, true);
+        identity.addView(xp);
+        target = text("目标正确率 85%", 12, Ui.MUT, false);
+        target.setPadding(0, dp(3), 0, 0);
+        identity.addView(target);
+        scene.setWeightSum(1f);
+        scene.addView(identity, new LayoutParams(0, -2, .45f));
+        card.addView(scene);
 
-        // quick-levels 三档
-        quickArea = new LinearLayout(getContext());
-        quickArea.setOrientation(HORIZONTAL);
-        quickArea.setGravity(Gravity.CENTER_VERTICAL);
-        quickArea.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(58)));
-        String[] subs = {"高频优先·识别快刷", "错词加权·进阶", "拼写为主·拼写压轴"};
-        for (int i = 0; i < 3; i++) {
-            final int idx = i;
-            LinearLayout box = new LinearLayout(getContext());
-            box.setOrientation(VERTICAL);
-            box.setGravity(Gravity.CENTER);
-            box.setPadding(dp(6), dp(10), dp(6), dp(10));
-            box.setBackground(Ui.card(12, Ui.BG_PILL, 1, Ui.LINE));
-            TextView b = Ui.text(getContext(), quickNames[i], 14, Ui.TXT, true);
-            TextView s = Ui.text(getContext(), subs[i], 9.5f, Ui.MUT, false);
-            s.setGravity(Gravity.CENTER);
-            box.addView(b);
-            box.addView(s);
-            Ui.pressable(box);
-            box.setOnClickListener(v -> {
-                act.quickLevel = quickIds[idx];
-                act.savePrefs();   // GAP-08：持久化快刷档
-                applyQuickLevel();
+        goals = column();
+        LinearLayout heading = row();
+        goalTitle = text("今日目标", 16, Ui.TXT, true);
+        heading.addView(goalTitle, share());
+        heading.addView(Ui.icon(act, "chart", 16, Ui.BLUE));
+        heading.addView(spacer(5));
+        heading.addView(text("学习统计", 13, Ui.CYAN, false));
+        heading.addView(spacer(2));
+        heading.addView(Ui.icon(act, "chevron", 14, Ui.CYAN));
+        goals.addView(heading);
+        goalRows = row();
+        dial = new GoalDial(act);
+        percent = text("—", 14, Ui.TXT, true);
+        percent.setGravity(Gravity.CENTER);
+        dial.addView(percent, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        goalRows.addView(dial);
+        LinearLayout legend = column();
+        String[] labels = {"答题", "新学", "对局"};
+        for (int i = 0; i < labels.length; i++) {
+            LinearLayout line = row();
+            line.setMinimumHeight(dp(28));
+            View dot = new View(act);
+            dot.setBackground(Ui.pill(RING_COLORS[i], 0));
+            line.addView(dot, new LayoutParams(dp(8), dp(8)));
+            line.addView(spacer(8));
+            line.addView(text(labels[i], 13.5f, Ui.TXT, false), share());
+            goalValues[i] = text("—", 16, Ui.TXT, true);
+            line.addView(goalValues[i]);
+            legend.addView(line);
+        }
+        LayoutParams legendParams = share();
+        legendParams.leftMargin = dp(22);
+        goalRows.addView(legend, legendParams);
+        goals.addView(goalRows);
+        goals.setOnClickListener(v -> open(MainActivity.Screen.STATS));
+        card.addView(goals);
+
+        LinearLayout footer = row();
+        footer.setMinimumHeight(dp(48));
+        footer.setPadding(dp(16), dp(7), dp(14), dp(7));
+        footer.setBackground(Ui.card(0, 0x155abbff, 0, 0));
+        footer.addView(Ui.icon(act, "clock", 17, Ui.CYAN));
+        footer.addView(spacer(8));
+        review = text("正在读取复习进度…", 13, Ui.CYAN, false);
+        footer.addView(review, share());
+        footer.addView(spacer(6));
+        footer.addView(Ui.icon(act, "chevron", 16, Ui.CYAN));
+        reviewRow = footer;
+        Ui.pressable(footer);
+        footer.setEnabled(false);
+        card.addView(footer);
+    }
+
+    private void buildLauncher() {
+        modeCard = column();
+        modeCard.setBackground(Ui.glass(23));
+        tabs = new ModeTabs(act);
+        String[] names = {"sword", "infinity", "bolt"};
+        for (int i = 0; i < MODES.length; i++) {
+            int index = i;
+            LinearLayout tab = row();
+            tab.setGravity(Gravity.CENTER);
+            tab.setMinimumHeight(dp(44));
+            tab.addView(Ui.icon(act, names[i], 18, Ui.MUT));
+            tab.addView(spacer(5));
+            tab.addView(text(MODE_LABELS[i], 14, Ui.MUT, true));
+            tab.setOnClickListener(v -> {
+                if (modeIndex == index) return;
+                modeIndex = index;
+                updateMode();
+                View content = modeIndex == 2 ? quickOptions : config;
+                if (Ui.motion(act)) {
+                    content.animate().cancel();
+                    content.setAlpha(.52f);
+                    content.animate().alpha(1f).setDuration(175).start();
+                }
             });
-            quickBtns[i] = b;
-            quickArea.addView(box, lp(0, -2, 1f));
+            tabs.addView(tab, share());
         }
-        quickArea.setVisibility(GONE);
-        card.addView(quickArea);
-        addView(card);
-        addView(spacer(12));
+        modeCard.addView(tabs);
 
-        // launch-btn 金色大按钮
-        launchWrap = new LinearLayout(getContext());
-        launchWrap.setOrientation(VERTICAL);
-        launchBtn = Ui.text(getContext(), "开始远征", 16.5f, 0xFF081326, true);
-        launchBtn.setGravity(Gravity.CENTER);
-        launchBtn.setPadding(dp(14), dp(14), dp(14), dp(14));
-        GradientBuilder gb = new GradientBuilder(13, new int[]{0xFFFCD34D, 0xFFF59E0B});
-        launchBtn.setBackground(gb.build());
-        modeDescLab = Ui.text(getContext(), "5 层远征", 10.5f, 0xFF5B4310, false);
-        modeDescLab.setGravity(Gravity.CENTER);
-        singleLine(modeDescLab);
-        Ui.ctaGlow(launchBtn);   // V11.3 持续发光脉动 + 按压变暗
-        launchBtn.setOnClickListener(v -> { act.mode = pickMode; act.show(MainActivity.Screen.BATTLE); });
-        launchWrap.addView(launchBtn);
-        launchWrap.addView(modeDescLab);
-        launchWrap.setPadding(0, dp(13), 0, 0);
-        addView(launchWrap);
-        addView(spacer(16));
+        // 两种配置共享同一高度，切换快刷时不移动开始按钮。
+        FrameLayout options = new FrameLayout(act);
+        config = row();
+        config.setPadding(dp(5), dp(7), dp(2), dp(7));
+        config.addView(Ui.icon(act, "book", 21, Ui.CYAN));
+        config.addView(spacer(10));
+        LinearLayout book = column();
+        configName = text("正在读取词书…", 15, Ui.TXT, true);
+        configDetail = text("—", 12, Ui.MUT, false);
+        configDetail.setPadding(0, dp(3), 0, 0);
+        book.addView(configName);
+        book.addView(configDetail);
+        config.addView(book, share());
+        configDifficulty = text(difficultyName(), 13, Ui.MUT, false);
+        config.addView(configDifficulty);
+        config.addView(spacer(4));
+        config.addView(Ui.icon(act, "chevron", 17, Ui.MUT));
+        Ui.pressable(config);
+        config.setOnClickListener(v -> open(MainActivity.Screen.SETTINGS));
+        options.addView(config, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+
+        quickOptions = row();
+        quickOptions.setPadding(0, dp(6), 0, dp(6));
+        String[] subtitles = {"高频优先", "错词加权", "拼写为主"};
+        for (int i = 0; i < QUICK_LABELS.length; i++) {
+            int index = i;
+            LinearLayout level = column();
+            level.setMinimumHeight(dp(48));
+            level.setGravity(Gravity.CENTER);
+            level.addView(text(QUICK_LABELS[i], 14, Ui.TXT, true));
+            level.addView(text(subtitles[i], 11.5f, Ui.MUT, false));
+            Ui.pressable(level);
+            level.setOnClickListener(v -> {
+                act.quickLevel = GameConfig.QUICK_LEVELS[index];
+                act.savePrefs();
+                updateQuickLevel();
+            });
+            quickOptions.addView(level, share());
+            quickTabs[i] = level;
+        }
+        options.addView(quickOptions, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        modeCard.addView(options);
+
+        launch = row();
+        launch.setGravity(Gravity.CENTER);
+        launch.setMinimumHeight(dp(50));
+        launch.setBackground(Ui.card(15, Ui.BLUE, 0, 0));
+        launch.addView(Ui.icon(act, "play", 18, Ui.WHITE));
+        launch.addView(spacer(7));
+        launchText = text("", 17, Ui.WHITE, true);
+        launch.addView(launchText);
+        Ui.pressable(launch);
+        launch.setOnClickListener(v -> open(MainActivity.Screen.BATTLE));
+        modeCard.addView(launch);
+        actions.addView(modeCard);
     }
 
-    /** 渐变背景 helper */
-    static class GradientBuilder {
-        private final android.graphics.drawable.GradientDrawable g;
-
-        GradientBuilder(int radius, int[] colors) {
-            g = new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR, colors);
-            g.setCornerRadius(Ui.dp(App.ctx(), radius));
-        }
-
-        android.graphics.drawable.GradientDrawable build() {
-            return g;
-        }
-    }
-
-    // ── ③ home-dock：错词本 / 成就 / 设置 ──
     private void buildDock() {
-        // V12.6.1 弹性空隙：把底部功能入口压到屏幕最下方
-        View flex = new View(getContext());
-        flex.setLayoutParams(new LinearLayout.LayoutParams(1, 1, 1f));
-        addView(flex);
-        LinearLayout row = new LinearLayout(getContext());
-        row.setOrientation(HORIZONTAL);
-        row.addView(dockItem("📕", "错词本", "0 词待复习", () -> act.show(MainActivity.Screen.WRONGBOOK), 0), lp(0, -2, 1f));
-        row.addView(dockItem("🏆", "成就", "0/14", () -> act.show(MainActivity.Screen.ACHIEVEMENTS), 1), lp(0, -2, 1f));
-        row.addView(dockItem("⚙️", "设置", "词书·难度·玩法", () -> act.show(MainActivity.Screen.SETTINGS), 2), lp(0, -2, 1f));
-        addView(row);
+        // 竖屏的剩余高度留在底栏上方。横屏时 actions 包裹内容，底栏紧随按钮。
+        actions.addView(new View(act), new LayoutParams(1, 0, 1));
+        dock = row();
+        dock.setBackground(Ui.glass(26));
+        dock.setElevation(dp(3));
+        wrongCount = destination("book", "错词本", "—", Ui.BLUE, MainActivity.Screen.WRONGBOOK);
+        achievementCount = destination("trophy", "成就", "—", Ui.GOLD, MainActivity.Screen.ACHIEVEMENTS);
+        destination("settings", "设置", "学习偏好", Ui.MUT, MainActivity.Screen.SETTINGS);
+        actions.addView(dock);
     }
 
-    @Override
-    protected void onDetachedFromWindow() {
-        if (getBackground() instanceof AmbientBackground) ((AmbientBackground) getBackground()).stop();
-        super.onDetachedFromWindow();
+    private TextView destination(String icon, String title, String hint, int color, MainActivity.Screen screen) {
+        LinearLayout item = row();
+        item.setMinimumHeight(dp(58));
+        item.setGravity(Gravity.CENTER);
+        item.addView(Ui.icon(act, icon, 22, color));
+        item.addView(spacer(7));
+        LinearLayout labels = column();
+        labels.addView(text(title, 14, Ui.TXT, true));
+        TextView detail = text(hint, 11.5f, Ui.MUT, false);
+        detail.setPadding(0, dp(2), 0, 0);
+        labels.addView(detail);
+        item.addView(labels, new LayoutParams(-2, -2));
+        Ui.pressable(item);
+        item.setOnClickListener(v -> open(screen));
+        dock.addView(item, share());
+        return detail;
     }
 
-    /** V11.3 入场仪式：banner / 发射卡 / 按钮 / dock 依次淡入上浮。 */
-    private void playEntrance() {
-        if (getChildCount() < 8) return;
-        Ui.entrance(getChildAt(0), 60);    // banner
-        Ui.entrance(getChildAt(2), 180);   // launch card
-        Ui.entrance(getChildAt(4), 300);   // launchWrap（CTA）
-        Ui.entrance(getChildAt(7), 430);   // dock
-    }
-
-    private LinearLayout dockItem(String icon, String name, String sub, Runnable onTap, int idx) {
-        Context c = getContext();
-        LinearLayout box = new LinearLayout(c);
-        box.setOrientation(VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        box.setPadding(dp(6), dp(12), dp(6), dp(12));
-        box.setBackground(Ui.card(14, Ui.CARD, 1, Ui.LINE));
-        TextView ic = Ui.text(c, icon, 20, Ui.TXT, false);
-        TextView n = Ui.text(c, name, 13, Ui.TXT, true);
-        TextView s = Ui.text(c, sub, 10.5f, Ui.MUT, false);
-        singleLine(s);
-        box.addView(ic);
-        box.addView(n);
-        box.addView(s);
-        if (idx == 0) wrongCntTxt = s;
-        if (idx == 1) achCntTxt = s;
-        Ui.pressable(box);
-        box.setOnClickListener(v -> onTap.run());
-        return box;
-    }
-
-    /** 模式 tab（选中彩色描边发光） */
-    private LinearLayout modeTab(LinearLayout parent, String icon, String name, int c1, int c2) {
-        Context c = getContext();
-        LinearLayout box = new LinearLayout(c);
-        box.setOrientation(HORIZONTAL);
-        box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(dp(10), dp(10), dp(10), dp(10));
-        box.setBackground(Ui.card(12, Ui.BG_PILL, 1, Ui.LINE));
-        TextView ic = Ui.text(c, icon, 18, Ui.TXT, false);
-        box.addView(ic);
-        LinearLayout tt = new LinearLayout(c);
-        tt.setOrientation(VERTICAL);
-        TextView b = Ui.text(c, name, 14.5f, Ui.TXT, true);
-        TextView s = Ui.text(c, subOf(name), 10.5f, Ui.MUT, false);
-        tt.addView(b);
-        tt.addView(s);
-        LinearLayout.LayoutParams tl = lp(0, -2, 1f);
-        tt.setLayoutParams(tl);
-        box.addView(tt);
-        final int sel1 = c1, sel2 = c2;
-        Ui.pressable(box);
-        box.setOnClickListener(v -> {
-            pickMode = modeIdOf(name);
-            refreshTabs(sel1, sel2);
-            updateLaunchCard();
-        });
-        parent.addView(box, lp(0, -2, 1f));
-        if ("campaign".equals(modeIdOf(name))) {
-            tabCampaign = box;
-            box.setBackground(selTab(c1, c2));
-        } else if ("endless".equals(modeIdOf(name))) tabEndless = box;
-        else tabQuick = box;
-        return box;
-    }
-
-    private String subOf(String name) {
-        if ("远征".equals(name)) return "5 层远征";
-        if ("无尽".equals(name)) return "无限深渊";
-        return "刷词冲刺";
-    }
-
-    private String modeIdOf(String name) {
-        if ("远征".equals(name)) return "campaign";
-        if ("无尽".equals(name)) return "endless";
-        return "quick";
-    }
-
-    private android.graphics.drawable.Drawable selTab(int c1, int c2) {
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[]{c1, c2});
-        g.setStroke(dp(2), c2);
-        g.setCornerRadius(dp(12));
-        return g;
-    }
-
-    private void refreshTabs(int sel1, int sel2) {
-        tabCampaign.setBackground(Ui.card(12, Ui.BG_PILL, 1, Ui.LINE));
-        tabEndless.setBackground(Ui.card(12, Ui.BG_PILL, 1, Ui.LINE));
-        tabQuick.setBackground(Ui.card(12, Ui.BG_PILL, 1, Ui.LINE));
-        LinearLayout target = "campaign".equals(pickMode) ? tabCampaign : "endless".equals(pickMode) ? tabEndless : tabQuick;
-        target.setBackground(selTab(sel1, sel2));
-    }
-
-    /** V12.6.1 快刷难度档：按持久化档位刷选中高亮（金边+深绿底），未选中灰底。 */
-    private void applyQuickLevel() {
-        for (int j = 0; j < quickBtns.length; j++) {
-            LinearLayout target = (LinearLayout) quickBtns[j].getParent();
-            boolean sel = quickIds[j].equals(act.quickLevel);
-            target.setBackground(Ui.card(12, sel ? 0xFF1E2F1E : Ui.BG_PILL, sel ? 2 : 1, sel ? Ui.GOLD : Ui.LINE));
-        }
-    }
-
-    private void updateLaunchCard() {
-        boolean quick = "quick".equals(pickMode);
-        cfgArea.setVisibility(quick ? GONE : VISIBLE);
-        quickArea.setVisibility(quick ? VISIBLE : GONE);
-        if (quick) {
-            launchBtn.setText("开始快刷");
-            modeDescLab.setText(quickNames[indexOf(act.quickLevel)] + "档 · 高频词快速刷");
-            applyQuickLevel();
-        } else {
-            launchBtn.setText("开始" + ("campaign".equals(pickMode) ? "远征" : "无尽"));
-            String desc = "campaign".equals(pickMode) ? "5 层远征" : "无上限下潜";
-            int best = act.lastBest;
-            if (best > 0 && "endless".equals(pickMode)) desc = "最高纪录 第 " + best + " 层";
-            modeDescLab.setText(desc);
-        }
-    }
-
-    private int indexOf(String id) {
-        for (int i = 0; i < quickIds.length; i++) if (quickIds[i].equals(id)) return i;
-        return 0;
-    }
-
-    // ── 数据刷新 ──
-    public void onCrashInfo(String crash) {
-        String shortC = crash.replaceAll("[\\r\\n]+", " → ");
-        shortC = shortC.length() > 180 ? shortC.substring(0, 180) + "…" : shortC;
-        TextView c = Ui.text(getContext(), "⚠ 上次启动异常：" + shortC, 11, Ui.RED, false);
-        c.setPadding(dp(10), dp(8), dp(10), dp(8));
-        c.setBackground(Ui.card(10, Ui.CARD, 1, Ui.RED));
-        addView(c, 1);
-    }
-
-    public void onBackendState(boolean ready, String err) {
+    private void open(MainActivity.Screen screen) {
         if (!ready) {
-            TextView c = Ui.text(getContext(), "● 后端异常：" + (err == null ? "未知" : err), 13, Ui.RED, false);
-            c.setPadding(dp(10), dp(8), dp(10), dp(8));
-            c.setBackground(Ui.card(10, Ui.CARD, 1, Ui.RED));
-            addView(c, 1);
+            TopToast.info(act, "词库尚未就绪");
+            return;
+        }
+        if (screen == MainActivity.Screen.BATTLE) act.mode = MODES[modeIndex];
+        act.show(screen);
+    }
+
+    private void updateMode() {
+        tabs.select(modeIndex);
+        boolean quick = modeIndex == 2;
+        config.setVisibility(quick ? INVISIBLE : VISIBLE);
+        quickOptions.setVisibility(quick ? VISIBLE : INVISIBLE);
+        if (quick) updateQuickLevel();
+        updateBook();
+        launch.setEnabled(ready);
+        launch.setAlpha(ready ? 1 : .62f);
+        launchText.setText(ready ? "开始" + MODE_LABELS[modeIndex] : "正在加载词库…");
+    }
+
+    private void updateQuickLevel() {
+        for (int i = 0; i < quickTabs.length; i++) {
+            boolean selected = GameConfig.QUICK_LEVELS[i].equals(act.quickLevel);
+            LinearLayout item = quickTabs[i];
+            item.setSelected(selected);
+            item.setBackground(selected ? Ui.card(12, Ui.CARD2, 0, 0) : null);
+            ((TextView) item.getChildAt(0)).setTextColor(selected ? Ui.CYAN : Ui.TXT);
         }
     }
 
+    private void updateBook() {
+        configDifficulty.setText(difficultyName());
+        if (act.bankMeta == null) return;
+        JSONArray books = act.bankMeta.optJSONArray("books");
+        JSONObject counts = act.bankMeta.optJSONObject("counts");
+        String name = "全部词书";
+        int total = act.bankMeta.optInt("total");
+        for (int i = 0; books != null && i < books.length(); i++) {
+            JSONObject b = books.optJSONObject(i);
+            if (b != null && act.book.equals(b.optString("id"))) {
+                name = b.optString("name", name);
+                total = counts == null ? 0 : counts.optInt(act.book);
+                break;
+            }
+        }
+        configName.setText(name);
+        String desc = modeIndex == 1 ? (act.lastBest > 0 ? "最高第 " + act.lastBest + " 层" : "无限下潜")
+                : GameConfig.LAYER_COUNT + " 层远征";
+        configDetail.setText(total + " 词  ·  " + desc);
+    }
+
+    private String difficultyName() {
+        switch (act.difficulty) {
+            case "adaptive": return "自适应";
+            case "easy": return "简单";
+            case "normal": return "中等";
+            case "hard": return "困难";
+            case "hell": return "地狱";
+            default: return "全部";
+        }
+    }
+
+    public void onCrashInfo(String crash) {
+        String note = crash.replaceAll("[\\r\\n]+", " ");
+        showWarning("上次启动异常：" + (note.length() <= 180 ? note : note.substring(0, 180) + "…"));
+    }
+
+    public void onBackendState(boolean available, String message) {
+        ready = available;
+        updateMode();
+        if (!ready) {
+            showWarning("词库加载失败：" + (message == null ? "未知错误" : message));
+            launchText.setText("词库不可用");
+            configName.setText("词书不可用");
+            reviewRow.setVisibility(GONE);
+        }
+    }
+
+    private void showWarning(String message) {
+        error.setText(message);
+        error.setVisibility(VISIBLE);
+        error.setOnClickListener(v -> error.setVisibility(GONE));
+    }
+
+    /**
+     * 词库摘要不访问磁盘。学习进度与到期队列要扫描多条本地记录，放在后台读取。
+     * 仅当前这次首页可写回状态，防止切进战斗后旧的词魂余额覆盖局内余额。
+     */
     public void refreshMeta() {
-        if (act.router() == null) return;
+        BackendRouter router = act.router();
+        if (router == null || act.screen() != MainActivity.Screen.HOME) return;
+        int request = ++requestNumber;
+        ready = act.backendReady();
         try {
-            JSONObject stats = act.router().dispatch("/stats/daily", "GET", null);
-            JSONObject daily = stats.optJSONObject("daily");
-            JSONObject meta = act.router().dispatch("/bank/meta", "GET", null);
-            act.bankMeta = meta;
-            JSONObject counts = meta.getJSONObject("counts");
-            JSONObject wb = act.router().dispatch("/wrongbook", "GET", null);
-            int wrongCnt = wb.optJSONObject("summary") == null ? 0 : wb.optJSONObject("summary").optInt("total", 0);
-            JSONArray ach = stats.optJSONArray("ach");
-            int achCnt = ach == null ? 0 : ach.length();
-            int level = stats.optInt("level", 1);
-            int xp = stats.optInt("xp", 0);
-            int xpNeed = stats.optInt("xp_needed", 120);
-            int streak = stats.optInt("streak", 0);
-            int best = stats.optInt("endless_best", 0);
-            act.lastBest = best;
-            // R2-B：冷启以权威 souls 余额读回（后端 /stats/daily 携带 souls）
-            if (stats.has("souls")) act.souls = stats.optInt("souls", act.souls);
+            if (act.bankMeta == null) act.bankMeta = router.dispatch("/bank/meta", "GET", null);
+        } catch (Exception e) {
+            showWarning("词书加载失败：" + e.getMessage());
+        }
+        updateMode();
+        String book = act.book;
+        SharedPreferences prefs = act.getSharedPreferences("wd_ui", Context.MODE_PRIVATE);
+        Calendar exam = prefs.getBoolean("exam_on", false)
+                ? SettingsView.examCalendar(prefs.getString("exam_date", "")) : null;
+        if (examCard != null) {
+            overview.removeView(examCard);
+            examCard = null;
+        }
 
-            // R3：今日目标进度行——只读消费 /stats/daily 的 daily 对象，无数据优雅隐藏；
-            // 异常字段一律 opt + 默认值，不闪屏
-            if (daily != null) {
-                int q = daily.optInt("questions", 0);
-                int nw = daily.optInt("new_words", 0);
-                int run = daily.optInt("run", 0);
-                int qg = Math.max(1, daily.optInt("questions_goal", 40));
-                int nwg = Math.max(1, daily.optInt("new_words_goal", 15));
-                int rg = Math.max(1, daily.optInt("run_goal", 1));
-                float pct = (Math.min(q, qg) / (float) qg
-                        + Math.min(nw, nwg) / (float) nwg
-                        + Math.min(run, rg) / (float) rg) / 3f * 100f;
-                // V13.19：完成度视觉强化——单项 ✓ 绿、超额数字金粗、全完成整行金+脉冲
-                boolean qDone = q >= qg, nwDone = nw >= nwg, runDone = run >= rg;
-                boolean allDone = qDone && nwDone && runDone;
-                android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
-                int baseColor = allDone ? 0xFFFCD34D : 0xFF94A3B8;
-                sb.append("🎯 今日目标 ");
-                appendGoalItem(sb, "答对", q, qg, qDone, allDone);
-                sb.append(" · ");
-                appendGoalItem(sb, "新学", nw, nwg, nwDone, allDone);
-                sb.append(" · ");
-                appendGoalItem(sb, "远征", run, rg, runDone, allDone);
-                sb.append(" · " + Math.round(pct) + "%");
-                if (allDone) {
-                    // V13.19：全完成时整行替换为完成文案（避免追加导致 ellipsis 截断）
-                    sb = new android.text.SpannableStringBuilder("🎯 ✓ 今日目标已完成");
-                }
-                goalTxt.setText(sb);
-                goalTxt.setVisibility(VISIBLE);
-                // 全完成：整行金色脉冲
-                if (allDone) {
-                    goalTxt.setTextColor(0xFFFCD34D);
-                    if (goalPulse == null) {
-                        goalPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(goalTxt,
-                                android.animation.PropertyValuesHolder.ofFloat("alpha", 1f, 0.55f, 1f));
-                        goalPulse.setDuration(1200);
-                        goalPulse.setRepeatCount(android.animation.ObjectAnimator.INFINITE);
-                        goalPulse.setRepeatMode(android.animation.ObjectAnimator.REVERSE);
-                    }
-                    goalPulse.start();
-                } else {
-                    goalTxt.setTextColor(baseColor);
-                    if (goalPulse != null) { goalPulse.cancel(); goalPulse = null; goalTxt.setAlpha(1f); }
-                }
-            } else {
-                goalTxt.setVisibility(GONE);
-                if (goalPulse != null) { goalPulse.cancel(); goalPulse = null; }
-            }
-
-            // V16.2：今日复习节奏——消费 /review/due 的到期数 + 配额/已完成（review_quota/review_done）。
-            // 口径：dueNow = 此刻仍到期（未复习掉）的词；done/quota = 今日已完成 / 每日配额。
-            // 达配额后引擎当天不再抽历史到期词，剩余 dueNow 顺延明日，文案明确提示。
+        new Thread(() -> {
             try {
-                JSONObject dueBody = new JSONObject();
-                dueBody.put("book", act.book);
-                JSONObject due = act.router().dispatch("/review/due", "POST", dueBody);
-                int learning = due.optInt("learning_count", 0);
-                int graduated = due.optInt("review_count", 0);
-                int dueNow = learning + graduated;
-                int quota = due.optInt("review_quota", 0);
-                int done = due.optInt("review_done", 0);
-                if (dueNow > 0) {
-                    String txt;
-                    if (quota > 0 && done >= quota) {
-                        txt = "📖 今日复习已满 " + quota + " · 剩余 " + dueNow + " 词顺延明日";
-                    } else if (quota > 0) {
-                        txt = "📖 今日复习 " + done + "/" + quota + " · 到期 " + dueNow + " 词"
-                                + (dueNow > REVIEW_HEAVY_THRESHOLD ? "（可分批）" : "");
-                    } else {
-                        txt = "📖 今日复习 " + done + " · 到期 " + dueNow + " 词";
-                    }
-                    reviewTxt.setText(txt);
-                    reviewTxt.setVisibility(VISIBLE);
-                    reviewTxt.setOnClickListener(v -> act.show(MainActivity.Screen.WRONGBOOK));   // V13.34
-                } else {
-                    reviewTxt.setText("✨ 暂无到期复习，去学新词吧");
-                    reviewTxt.setVisibility(VISIBLE);
-                    reviewTxt.setOnClickListener(v -> act.show(MainActivity.Screen.BATTLE));   // V13.34
+                JSONObject stats = router.dispatch("/stats/daily", "GET", null);
+                JSONObject daily = stats.optJSONObject("daily");
+                JSONObject summary = router.dispatch("/wrongbook", "GET", null).optJSONObject("summary");
+                JSONObject due;
+                try {
+                    due = router.dispatch("/review/due", "POST", new JSONObject().put("book", book));
+                } catch (Exception unavailable) {
+                    due = null;
                 }
-            } catch (Throwable t) {
-                reviewTxt.setVisibility(GONE);
+                JSONObject reviewData = due;
+                long days = exam == null ? 0 : daysToExam(exam);
+                String hint = exam == null ? "" : roundHint(router, book, daily, days);
+                act.main().post(() -> {
+                    if (request != requestNumber || act.screen() != MainActivity.Screen.HOME) return;
+                    bindStats(stats, summary);
+                    bindReview(reviewData);
+                    if (exam != null) addExam(days, hint);
+                });
+            } catch (Exception e) {
+                act.main().post(() -> {
+                    if (request != requestNumber || act.screen() != MainActivity.Screen.HOME) return;
+                    showWarning("学习进度加载失败：" + e.getMessage());
+                    reviewRow.setVisibility(GONE);
+                });
             }
+        }, "wd-home-stats").start();
+    }
 
-            lvlBadge.setText(String.valueOf(level));
-            int tStage = stats.optInt("title_stage", GameConfig.titleStage(level));
-            int sStage = stats.optInt("spark_stage", GameConfig.sparkStage(streak));
-            applyTitleStyle(tStage);
-            applySparkStyle(sStage, streak);
-            xpLab.setText(xp + " / " + xpNeed + " XP · 目标成功率 85%");
-            rebuildXpBar((float) xp / Math.max(1, xpNeed));
+    private void bindStats(JSONObject stats, JSONObject summary) {
+        int level = stats.optInt("level", 1);
+        int experience = stats.optInt("xp", 0);
+        int needed = Math.max(1, stats.optInt("xp_needed", 120));
+        int days = stats.optInt("streak", 0);
+        int stage = GameConfig.titleStage(level);
+        int spark = GameConfig.sparkStage(days);
+        title.setText(withDetail(GameConfig.TITLE_NAMES[stage], "  Lv." + level, Ui.CYAN));
+        title.setTextColor(TITLE_COLORS[stage]);
+        streak.setText("连续 " + days + " 天");
+        streak.setTextColor(STREAK_COLORS[spark]);
+        flame.setColorFilter(days == 0 ? Ui.ORANGE : STREAK_COLORS[spark]);
+        xp.setText(experience + " / " + needed + " XP");
+        target.setText("目标正确率 " + Math.round(stats.optDouble("target_rate", .85) * 100) + "%");
+        LayoutParams bar = (LayoutParams) xpFill.getLayoutParams();
+        bar.weight = clamp(experience / (float) needed);
+        xpFill.setLayoutParams(bar);
 
-            // 词书
-            JSONArray books = meta.getJSONArray("books");
-            String bookName = "全部";
-            int bookTotal = meta.getInt("total");
-            for (int i = 0; i < books.length(); i++) {
-                JSONObject b = books.getJSONObject(i);
-                if (act.book.equals(b.optString("id"))) {
-                    bookName = b.optString("name");
-                    bookTotal = counts.optInt(b.optString("id"), 0);
-                }
-            }
-            String diffName = diffNameOf(act.difficulty);
-            cfgLineTxt.setText("词书 " + bookName + " · 难度 " + diffName);
-            cfgCountTxt.setText(bookTotal + " 词 ›");
+        act.lastBest = stats.optInt("endless_best", 0);
+        act.souls = stats.optInt("souls", act.souls);
+        updateBook();
+        JSONArray ach = stats.optJSONArray("ach");
+        achievementCount.setText((ach == null ? 0 : ach.length()) + " / " + AchievementsView.ACH_DEFS.length);
+        wrongCount.setText((summary == null ? 0 : summary.optInt("total", 0)) + " 词");
+        JSONObject daily = stats.optJSONObject("daily");
+        goals.setVisibility(daily == null ? GONE : VISIBLE);
+        if (daily == null) return;
+        float[] ratios = {
+                showGoal(0, daily.optInt("questions"), daily.optInt("questions_goal", 40)),
+                showGoal(1, daily.optInt("new_words"), daily.optInt("new_words_goal", 15)),
+                showGoal(2, daily.optInt("run"), daily.optInt("run_goal", 1))
+        };
+        dial.setProgress(ratios);
+        int value = Math.round((ratios[0] + ratios[1] + ratios[2]) * 100 / 3f);
+        boolean done = ratios[0] == 1 && ratios[1] == 1 && ratios[2] == 1;
+        goalTitle.setText(done ? "今日目标已完成" : "今日目标");
+        goalTitle.setTextColor(done ? Ui.GREEN : Ui.TXT);
+        percent.setText((done ? 100 : Math.min(value, 99)) + "%");
+    }
 
-            wrongCntTxt.setText(wrongCnt + " 词待复习");
-            achCntTxt.setText(achCnt + "/" + AchievementsView.ACH_DEFS.length);
-            refreshExamCard();   // V13.3：开启才插入倒计时卡，关闭/非法日期则彻底移除
-            updateLaunchCard();
-        } catch (Throwable e) {
-            View old = findViewWithTag("meta_err");
-            if (old != null) removeView(old);
-            TextView c = Ui.text(getContext(), "● 数据加载失败：" + e.getMessage(), 12, Ui.RED, false);
-            c.setTag("meta_err");
-            c.setPadding(dp(10), dp(8), dp(10), dp(8));
-            c.setBackground(Ui.card(10, Ui.CARD, 1, Ui.RED));
-            addView(c);
+    private float showGoal(int index, int current, int goal) {
+        goal = Math.max(1, goal);
+        TextView value = goalValues[index];
+        value.setText(withDetail(String.valueOf(current), " / " + goal, Ui.MUT));
+        value.setTextColor(current > goal ? Ui.GOLD : current == goal ? Ui.GREEN : Ui.TXT);
+        return clamp(current / (float) goal);
+    }
+
+    private static SpannableString withDetail(String value, String detail, int color) {
+        SpannableString s = new SpannableString(value + detail);
+        s.setSpan(new RelativeSizeSpan(.74f), value.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new ForegroundColorSpan(color), value.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
+    }
+
+    private void bindReview(JSONObject due) {
+        reviewRow.setVisibility(due == null ? GONE : VISIBLE);
+        if (due == null) return;
+        int count = due.optInt("learning_count") + due.optInt("review_count");
+        int quota = due.optInt("review_quota");
+        int done = due.optInt("review_done");
+        if (count == 0) {
+            review.setText("暂无到期复习，去学新词");
+        } else if (quota > 0 && done >= quota) {
+            review.setText("今日已复习 " + quota + " 词，剩余 " + count + " 词顺延至明日");
+        } else {
+            String progress = quota > 0 ? done + "/" + quota : String.valueOf(done);
+            review.setText("今日复习 " + progress + " · 到期 " + count + " 词"
+                    + (count > REVIEW_HEAVY_THRESHOLD ? "，可分批" : ""));
         }
+        reviewRow.setEnabled(true);
+        reviewRow.setOnClickListener(v -> open(count > 0 ? MainActivity.Screen.WRONGBOOK : MainActivity.Screen.BATTLE));
     }
 
-    private String diffNameOf(String diff) {
-        if ("adaptive".equals(diff)) return "自适应";
-        if ("easy".equals(diff)) return "简单";
-        if ("normal".equals(diff)) return "中等";
-        if ("hard".equals(diff)) return "困难";
-        if ("hell".equals(diff)) return "地狱";
-        return "全部";
-    }
-
-    // ── V13.0 称号 4 阶样式：灰蓝素净 → 青蓝 → 金橙加粗+暗金底条 → 紫金渐变+呼吸 ──
-    private void applyTitleStyle(int stage) {
-        titleSub.setText(GameConfig.TITLE_NAMES[stage] + " · 应试单词战斗");
-        titleSub.getPaint().setShader(null);
-        titleSub.setBackground(null);
-        titleSub.setPadding(0, 0, 0, 0);
-        switch (stage) {
-            case 0:
-                titleSub.setTextColor(0xFF94A3B8);
-                titleSub.setTypeface(Typeface.DEFAULT);
-                break;
-            case 1:
-                titleSub.setTextColor(0xFF38BDF8);
-                titleSub.setTypeface(Typeface.DEFAULT);
-                break;
-            case 2:
-                titleSub.setTextColor(0xFFFBBF24);
-                titleSub.setTypeface(Typeface.DEFAULT_BOLD);
-                titleSub.setBackground(Ui.card(6, 0x33FBBF24, 0, 0));
-                titleSub.setPadding(dp(6), dp(1), dp(6), dp(2));
-                break;
-            case 3:
-                titleSub.setTypeface(Typeface.DEFAULT_BOLD);
-                float tw = titleSub.getPaint().measureText(titleSub.getText().toString());
-                titleSub.getPaint().setShader(new LinearGradient(
-                        0, 0, tw, 0, 0xFFA78BFA, 0xFFFBBF24, Shader.TileMode.CLAMP));
-                if (appliedTitleStage != 3) Ui.pulseLoop(titleSub, 1.04f, 1400);
-                break;
+    private void addExam(long days, String hint) {
+        LinearLayout card = row();
+        card.setBackground(Ui.glass(17));
+        card.setPadding(dp(15), dp(12), dp(15), dp(12));
+        card.addView(Ui.icon(act, "calendar", 22, Ui.CYAN));
+        card.addView(spacer(11));
+        LinearLayout copy = column();
+        String label = days > 0 ? "距考试还有 " + days + " 天"
+                : days == 0 ? "今天考试，祝你顺利" : "考试已结束 " + (-days) + " 天";
+        copy.addView(text(label, 15, days == 0 ? Ui.GREEN : Ui.TXT, true));
+        if (!hint.isEmpty()) {
+            copy.addView(spacer(4));
+            copy.addView(text(hint, 12, Ui.MUT, false));
         }
-        appliedTitleStage = stage;
+        card.addView(copy, share());
+        LayoutParams params = new LayoutParams(-1, -2);
+        params.topMargin = dp(10);
+        overview.addView(card, params);
+        examCard = card;
     }
 
-    // ── V13.0 火花 4 阶样式：暗灰 → 橙黄 → 金红渐变加粗 → 紫金渐变+呼吸 ──
-    private void applySparkStyle(int stage, int streak) {
-        streakTxt.setText("🔥 " + streak + " 天");
-        streakTxt.getPaint().setShader(null);
-        switch (stage) {
-            case 0:
-                streakTxt.setTextColor(0xFF64748B);
-                streakTxt.setTypeface(Typeface.DEFAULT);
-                break;
-            case 1:
-                streakTxt.setTextColor(0xFFF59E0B);
-                streakTxt.setTypeface(Typeface.DEFAULT);
-                break;
-            case 2:
-                streakTxt.setTypeface(Typeface.DEFAULT_BOLD);
-                float sw = streakTxt.getPaint().measureText(streakTxt.getText().toString());
-                streakTxt.getPaint().setShader(new LinearGradient(
-                        0, 0, sw, 0, 0xFFF97316, 0xFFEF4444, Shader.TileMode.CLAMP));
-                break;
-            case 3:
-                streakTxt.setTypeface(Typeface.DEFAULT_BOLD);
-                float sw3 = streakTxt.getPaint().measureText(streakTxt.getText().toString());
-                streakTxt.getPaint().setShader(new LinearGradient(
-                        0, 0, sw3, 0, 0xFFA78BFA, 0xFFFBBF24, Shader.TileMode.CLAMP));
-                if (appliedSparkStage != 3) Ui.pulseLoop(streakTxt, 1.06f, 1300);
-                break;
+    private static long daysToExam(Calendar exam) {
+        Calendar today = Calendar.getInstance();
+        Calendar target = (Calendar) exam.clone();
+        for (Calendar date : new Calendar[]{today, target}) {
+            date.set(Calendar.HOUR_OF_DAY, 0);
+            date.set(Calendar.MINUTE, 0);
+            date.set(Calendar.SECOND, 0);
+            date.set(Calendar.MILLISECOND, 0);
         }
-        appliedSparkStage = stage;
+        return Math.round((target.getTimeInMillis() - today.getTimeInMillis()) / 86400000.0);
     }
 
-    private void rebuildXpBar(float pct) {
-        // 不再 removeAllViews 重建：只更新 fill 宽度 weight，容器高度恒定
-        float p = Math.max(0f, Math.min(1f, pct));
-        if (fillView != null) {
-            LinearLayout.LayoutParams fp = (LinearLayout.LayoutParams) fillView.getLayoutParams();
-            fp.weight = p;
-            fillView.setLayoutParams(fp);
-        }
-    }
-
-    /** 动态文案一律单行 END 截断：文案长短只改宽度、不改行高，防数据刷新前后高度抖动 */
-    private static void singleLine(TextView t) {
-        t.setMaxLines(1);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-    }
-
-    // ── V13.3 考试倒计时：开关关闭/日期缺失时完全不创建 View，先移除旧卡保证无残留 ──
-    private void refreshExamCard() {
-        if (examCard != null) { removeView(examCard); examCard = null; }
+    private static String roundHint(BackendRouter router, String book, JSONObject daily, long days) {
+        if (days <= 0) return "";
         try {
-            SharedPreferences sp = getContext().getSharedPreferences("wd_ui", Context.MODE_PRIVATE);
-            boolean on = sp.getBoolean("exam_on", false);
-            String date = sp.getString("exam_date", "");
-            if (!on) return;                       // 关闭：主页无任何倒计时痕迹
-            java.util.Calendar exam = SettingsView.examCalendar(date);
-            if (exam == null) return;              // 空/非法日期：不渲染（防重装/重置崩溃）
-
-            long days = daysToExam(exam);
-            String head; int color;
-            if (days > 0) { head = "📅 距考试还有 " + days + " 天"; color = Ui.GOLD; }
-            else if (days == 0) { head = "🔥 今天考试，加油！"; color = 0xFF34D399; }
-            else { head = "🗓 考试已结束（已过期 " + (-days) + " 天）"; color = Ui.MUT; }
-
-            LinearLayout card = new LinearLayout(getContext());
-            card.setOrientation(VERTICAL);
-            card.setPadding(dp(14), dp(11), dp(14), dp(11));
-            card.setBackground(Ui.card(14, Ui.BG1, 1, Ui.GOLD));
-            TextView h = Ui.text(getContext(), head, 14, color, true);
-            card.addView(h);
-            String hint = roundHint(exam, days);
-            if (!hint.isEmpty()) {
-                TextView t = Ui.text(getContext(), hint, 10.5f, Ui.MUT, false);
-                t.setPadding(0, dp(4), 0, 0);
-                card.addView(t);
-            }
-            examCard = card;
-            addView(card, 2);   // 插在 banner 之后、发射卡之前
-        } catch (Throwable ignore) {}
-    }
-
-    /** 本地自然日差：两个日期的时分秒毫秒清零后按天求差（minSdk22 用 Calendar，不用 LocalDate）。 */
-    private static long daysToExam(java.util.Calendar exam) {
-        java.util.Calendar today = java.util.Calendar.getInstance();
-        today.set(java.util.Calendar.HOUR_OF_DAY, 0);
-        today.set(java.util.Calendar.MINUTE, 0);
-        today.set(java.util.Calendar.SECOND, 0);
-        today.set(java.util.Calendar.MILLISECOND, 0);
-        java.util.Calendar e = (java.util.Calendar) exam.clone();
-        e.set(java.util.Calendar.HOUR_OF_DAY, 0);
-        e.set(java.util.Calendar.MINUTE, 0);
-        e.set(java.util.Calendar.SECOND, 0);
-        e.set(java.util.Calendar.MILLISECOND, 0);
-        return Math.round((e.getTimeInMillis() - today.getTimeInMillis()) / 86400000.0);
-    }
-
-    /** 轻量提示：按当前词书已学 seen / 总词数 total / 每日新学目标 15（=DAILY_NEW_WORDS）/ 剩余天数，推算能否考前过完一轮。 */
-    private String roundHint(java.util.Calendar exam, long days) {
-        try {
-            if (days <= 0) return "";
-            JSONObject bs = act.router().dispatch("/stats/book", "POST", new JSONObject().put("book", act.book));
-            int total = bs.optInt("total", 0);
-            int seen = bs.optInt("seen", 0);
-            int remain = Math.max(0, total - seen);
-            JSONObject st = act.router().dispatch("/stats/daily", "GET", null);
-            JSONObject d = st.optJSONObject("daily");
-            int dailyNew = d == null ? 15 : d.optInt("new_words_goal", 15);   // V15.3：跟随用户每日目标档（轻松10/标准15/高强度25）
-            if (remain <= 0) return "当前词书已学完一轮，保持间隔复习即可。";
-            long canCover = days * (long) dailyNew;
-            if (canCover >= remain)
-                return "还剩 " + remain + " 词 · 按每日新学 " + dailyNew + " 词，考前可过完一轮。";
-            long need = (long) Math.ceil(remain / (double) days);
-            return "还剩 " + remain + " 词 · 每天需约 " + need + " 词（目标 " + dailyNew + "），时间偏紧。";
-        } catch (Throwable t) {
+            JSONObject stats = router.dispatch("/stats/book", "POST", new JSONObject().put("book", book));
+            int remaining = Math.max(0, stats.optInt("total") - stats.optInt("seen"));
+            if (remaining == 0) return "这本词书已学完一轮，记得定期复习。";
+            int goal = daily == null ? 15 : daily.optInt("new_words_goal", 15);
+            if (days * goal >= remaining) return "还剩 " + remaining + " 词，每天新学 " + goal + " 词，考前可学完一轮。";
+            long need = (long) Math.ceil(remaining / (double) days);
+            return "还剩 " + remaining + " 词，每天需学约 " + need + " 词，当前目标为 " + goal + " 词。";
+        } catch (Exception unavailable) {
             return "";
         }
     }
 
-    private int dp(float v) { return Ui.dp(getContext(), v); }
-    private View spacer(int h) { return Ui.spacer(getContext(), h); }
-    private LinearLayout.LayoutParams lp(int w, int h, float wgt) {
-        return new LinearLayout.LayoutParams(
-                w == -2 ? LinearLayout.LayoutParams.WRAP_CONTENT : w,
-                h == -2 ? LinearLayout.LayoutParams.WRAP_CONTENT : (h == -1 ? LinearLayout.LayoutParams.MATCH_PARENT : h),
-                wgt);
+    @Override protected void onDetachedFromWindow() {
+        requestNumber++;
+        if (getBackground() instanceof AmbientBackground) ((AmbientBackground) getBackground()).stop();
+        super.onDetachedFromWindow();
     }
 
-    /** V13.19：追加单个目标项——完成项前缀 ✓ 绿，超额数字金粗。 */
-    private void appendGoalItem(android.text.SpannableStringBuilder sb, String label, int cur, int goal, boolean done, boolean allDone) {
-        int start = sb.length();
-        String mark = done ? "✓ " : "";
-        sb.append(mark).append(label).append(" ").append(String.valueOf(cur)).append("/").append(String.valueOf(goal));
-        if (done) {
-            sb.setSpan(new android.text.style.ForegroundColorSpan(0xFF34D399),
-                    start, start + mark.length(), android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+    private int dp(float v) { return Ui.dp(act, v); }
+    private static float clamp(float v) { return Math.max(0, Math.min(v, 1)); }
+    private View spacer(int size) { return Ui.spacer(act, size); }
+    private LayoutParams share() { return new LayoutParams(0, -2, 1); }
+    private TextView text(String s, float sp, int color, boolean bold) {
+        return Ui.text(act, s, sp, color, bold);
+    }
+
+    private LinearLayout column() {
+        LinearLayout view = new LinearLayout(act);
+        view.setOrientation(VERTICAL);
+        return view;
+    }
+
+    private LinearLayout row() {
+        LinearLayout view = new LinearLayout(act);
+        view.setOrientation(HORIZONTAL);
+        view.setBaselineAligned(false);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        return view;
+    }
+
+    /** 选中底片的位置与真实子项宽度绑定，快速来回点按会从当前位置继续。 */
+    private static final class ModeTabs extends LinearLayout {
+        private final GradientDrawable knob = Ui.segment(true);
+        private float position;
+        private ValueAnimator animator;
+
+        ModeTabs(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setBaselineAligned(false);
+            setBackground(Ui.card(15, Ui.BG_PILL, 0, 0));
+            int inset = Ui.dp(context, 3);
+            setPadding(inset, inset, inset, inset);
         }
-        if (cur > goal) {
-            // 超额数字金色加粗
-            int numStart = start + mark.length() + label.length() + 1;
-            int numEnd = numStart + String.valueOf(cur).length();
-            sb.setSpan(new android.text.style.ForegroundColorSpan(0xFFFCD34D),
-                    numStart, numEnd, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
-                    numStart, numEnd, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+        void select(int index) {
+            for (int i = 0; i < getChildCount(); i++) {
+                LinearLayout item = (LinearLayout) getChildAt(i);
+                item.setSelected(i == index);
+                ((ImageView) item.getChildAt(0)).setColorFilter(i == index ? Ui.BLUE : Ui.MUT);
+                ((TextView) item.getChildAt(2)).setTextColor(i == index ? Ui.CYAN : Ui.MUT);
+            }
+            if (animator != null) animator.cancel();
+            if (position == index || !isLaidOut() || !Ui.motion(getContext())) {
+                position = index;
+                invalidate();
+                return;
+            }
+            animator = ValueAnimator.ofFloat(position, index);
+            animator.setDuration(235);
+            animator.setInterpolator(new PathInterpolator(.23f, .85f, .22f, 1));
+            animator.addUpdateListener(a -> {
+                position = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            animator.start();
+        }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            if (getChildCount() > 0) {
+                int first = (int) position;
+                View a = getChildAt(first);
+                View b = getChildAt(Math.min(first + 1, getChildCount() - 1));
+                int x = Math.round(a.getLeft() + (b.getLeft() - a.getLeft()) * (position - first));
+                knob.setBounds(x, getPaddingTop(), x + a.getWidth(), getHeight() - getPaddingBottom());
+                knob.draw(canvas);
+            }
+            super.dispatchDraw(canvas);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (animator != null) animator.end();
+            super.onDetachedFromWindow();
+        }
+    }
+
+    /** 三圈分别对应答题、新学和对局。复用画笔和边界，计数文本只在数据变化时更新。 */
+    private static final class GoalDial extends FrameLayout {
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF oval = new RectF();
+        private final float[] progress = new float[RING_COLORS.length];
+        private ValueAnimator animator;
+
+        GoalDial(Context context) {
+            super(context);
+            setWillNotDraw(false);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        void setProgress(float[] next) {
+            if (animator != null) animator.cancel();
+            if (java.util.Arrays.equals(progress, next)) return;
+            if (!Ui.motion(getContext()) || !isAttachedToWindow()) {
+                System.arraycopy(next, 0, progress, 0, progress.length);
+                invalidate();
+                return;
+            }
+            float[] start = progress.clone();
+            animator = ValueAnimator.ofFloat(0, 1);
+            animator.setDuration(425);
+            animator.setInterpolator(new PathInterpolator(.2f, .8f, .25f, 1));
+            animator.addUpdateListener(a -> {
+                float fraction = (float) a.getAnimatedValue();
+                for (int i = 0; i < progress.length; i++) {
+                    progress[i] = start[i] + fraction * (next[i] - start[i]);
+                }
+                invalidate();
+            });
+            animator.start();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float size = Math.min(getWidth(), getHeight());
+            float line = size * .064f;
+            stroke.setStrokeWidth(line);
+            for (int i = 0; i < progress.length; i++) {
+                float inset = line / 2 + 1 + i * size * .089f;
+                oval.set(inset, inset, size - inset, size - inset);
+                stroke.setColor(RING_COLORS[i]);
+                stroke.setAlpha(44);
+                canvas.drawOval(oval, stroke);
+                stroke.setAlpha(255);
+                if (progress[i] > 0) canvas.drawArc(oval, -90, 360 * progress[i], false, stroke);
+                else canvas.drawPoint(size / 2, inset, stroke);
+            }
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (animator != null) animator.end();
+            super.onDetachedFromWindow();
         }
     }
 }
