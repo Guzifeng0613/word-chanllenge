@@ -1,5 +1,7 @@
 package com.guzifeng.worddungeon.core;
 
+import java.util.Locale;
+
 /**
  * 游戏数值配置（对应 server/core.py 的 CONFIG，与 GDD 同一版本）
  * 全部为权威常量；平衡性调整只改这里。
@@ -195,7 +197,7 @@ public final class GameConfig {
     public static java.util.List<String> formKeysForPos(String pos) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (pos == null) return out;
-        String p = pos.toLowerCase();
+        String p = pos.toLowerCase(Locale.ROOT);
         if (p.startsWith("n")) {
             out.add("plural");
         } else if (p.startsWith("v")) {
@@ -232,8 +234,8 @@ public final class GameConfig {
      */
     public static boolean isIrregular(String base, String key, String form) {
         if (base == null || form == null) return false;
-        String b = base.toLowerCase().trim();
-        String f = form.toLowerCase().trim();
+        String b = base.toLowerCase(Locale.ROOT).trim();
+        String f = form.toLowerCase(Locale.ROOT).trim();
         if (b.isEmpty() || f.isEmpty() || b.equals(f)) return false;
         switch (key == null ? "" : key) {
             case "plural":

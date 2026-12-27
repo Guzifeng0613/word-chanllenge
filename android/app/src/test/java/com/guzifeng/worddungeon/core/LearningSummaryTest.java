@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -11,6 +12,17 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class LearningSummaryTest {
+    @Test public void englishWordFormsAreIndependentOfTheDeviceLocale() {
+        Locale saved = Locale.getDefault();
+        try {
+            Locale.setDefault(new Locale("tr", "TR"));
+            assertFalse(GameConfig.isIrregular("VISIT", "past", "visited"));
+            assertTrue(GameConfig.isIrregular("GIVE", "past", "gave"));
+        } finally {
+            Locale.setDefault(saved);
+        }
+    }
+
     private static WordRec record(String state, int errors, boolean graduated, long due) {
         WordRec item = new WordRec();
         item.state = state;

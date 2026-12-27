@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 
@@ -220,10 +221,10 @@ public class WordBank {
         if (pool != null) {
             List<String> bag = new ArrayList<>(pool);
             Collections.shuffle(bag, rnd);
-            String c = correct == null ? "" : correct.trim().toLowerCase();
+            String c = correct == null ? "" : correct.trim().toLowerCase(Locale.ROOT);
             for (String x : bag) {
                 if (out.size() >= n) break;
-                if (x == null || x.trim().toLowerCase().equals(c)) continue;
+                if (x == null || x.trim().toLowerCase(Locale.ROOT).equals(c)) continue;
                 if (!out.contains(x)) out.add(x);
             }
         }
