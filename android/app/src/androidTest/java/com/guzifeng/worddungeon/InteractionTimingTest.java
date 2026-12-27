@@ -14,6 +14,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import com.guzifeng.worddungeon.core.RunState;
+
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -36,7 +38,7 @@ import static org.junit.Assert.*;
 import static org.junit.Assume.assumeTrue;
 
 /**
- * Opt in with -e measureUi navigation|campaign|quick|gestures on a disposable emulator.
+ * Opt in with -e measureUi navigation|campaign|quick|gestures|prefetch on a disposable emulator.
  * Playing a round writes real answers. Default test runs never play a round.
  * Measures dispatch to first submitted frame, excluding system input and display latency.
  */
@@ -68,6 +70,7 @@ public class InteractionTimingTest {
                 case "quick": answers(true); break;
                 case "campaign": answers(false); break;
                 case "gestures": skipAfterPause(); break;
+                case "prefetch": prefetchAcrossPauses(); break;
                 default: fail("Unknown measurement mode " + mode);
             }
             report(mode);
@@ -283,6 +286,69 @@ public class InteractionTimingTest {
             assertSame(next[0], state("quiz"));
             assertEquals(1, state("questionsInRun"));
         });
+    }
+
+    /** Force both orderings of the skip and the draw without timing the database or relying on sleeps. */
+    private void prefetchAcrossPauses() throws InterruptedException {
+        startRound(true);
+        for (int round = 1; round <= 2; round++) {
+            boolean skipFirst = round == 2;
+            int answered = round;
+            CountDownLatch release = new CountDownLatch(1);
+            CountDownLatch drained = new CountDownLatch(1);
+            try {
+                runner.runOnMainSync(() -> {
+                    assertTrue(option(true).performClick());
+                    // The answer is queued, but its callback cannot enqueue the next draw yet.
+                    App.DATA.execute(() -> {
+                        try {
+                            release.await(8, TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                    });
+                    activity.onBackPressed();
+                });
+                long limit = SystemClock.uptimeMillis() + 3000;
+                while (!onUi(() -> (boolean) state("paused")) && SystemClock.uptimeMillis() < limit) {
+                    SystemClock.sleep(10);
+                }
+                runner.runOnMainSync(() -> {
+                    assertTrue((boolean) state("paused"));
+                    assertNotNull(state("feedbackAction"));
+                    assertEquals(answered, state("questionsInRun"));
+                    assertFalse(asking());
+                    if (skipFirst) {
+                        activity.onBackPressed();
+                        assertTrue(((View) state("feedback")).performClick());
+                        assertNull(state("feedbackAction"));
+                        assertFalse(asking());
+                        activity.onBackPressed();
+                    }
+                    App.DATA.execute(drained::countDown);
+                });
+            } finally {
+                release.countDown();
+            }
+            assertTrue(drained.await(3, TimeUnit.SECONDS));
+            runner.runOnMainSync(() -> {
+                assertTrue((boolean) state("paused"));
+                assertFalse(asking());
+                activity.onBackPressed();
+                if (!skipFirst) {
+                    assertFalse(asking());
+                    assertTrue(((View) state("feedback")).performClick());
+                }
+                assertTrue(asking());
+                assertNull(state("feedbackAction"));
+                RunState run = (RunState) state("runState");
+                assertEquals(answered, run.drawnTotal);
+                int drawn = 0;
+                for (int count : run.drawn.values()) drawn += count;
+                assertEquals(answered + 1, drawn);
+            });
+            runner.waitForIdleSync();
+        }
     }
 
     private void answers(boolean quick) throws InterruptedException {

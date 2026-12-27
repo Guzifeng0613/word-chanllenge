@@ -493,7 +493,14 @@ public class BattleView extends FrameLayout {
         feedback.getLayoutParams().width = split ? Math.min(width, cap) / 2 : LayoutParams.WRAP_CONTENT;
         // adjustResize 会在键盘展开后给出实际可用高度。按空间逐级收起辅助信息，
         // 让题干、倒计时和输入框同时可见，不改变当前模式本身的显隐状态。
-        boolean typing = spellInput != null && spellInput.hasFocus();
+        // 横屏软键盘会把可用高度压至约 145 dp。此时输入框已显示拼写，
+        // 隐藏放不下的重复字母格，避免右侧滚动同时裁掉左侧的计时和题干。
+        boolean shallow = split && height < dp(220);
+        boolean typing = spellInput != null && (spellInput.hasFocus() || shallow);
+        if (tileRow != null) {
+            int lines = (tileRow.getChildCount() + 1) / 2;
+            tileRow.setVisibility(split && height < dp(134 + 47 * lines) ? GONE : VISIBLE);
+        }
         enemySection.setVisibility(typing && height < dp(550) ? GONE : VISIBLE);
         comboSection.setVisibility(typing && height < dp(420) ? GONE : VISIBLE);
         comboSub.setVisibility(split && width < dp(665) ? GONE : VISIBLE);
@@ -1070,11 +1077,33 @@ public class BattleView extends FrameLayout {
     }
 
     private void nextQuiz() {
-        answering = false;
-        quiz = null;
-        submittedOption = null;
-        impactStarted = false;
-        hideKeyboard();
+        drawNextQuiz(false);
+    }
+
+    /** 同一场战斗的下一题只抽一次。释义结束和抽题完成不分先后，两者齐备才切换题目并开始倒计时。 */
+    private final class NextQuestion implements Runnable, Response {
+        private boolean feedbackDone, dataReady;
+        private JSONObject question;
+
+        @Override public void accept(JSONObject data) {
+            question = data;
+            dataReady = true;
+            if (feedbackDone) displayQuestion(question);
+        }
+
+        @Override public void run() {
+            feedbackDone = true;
+            answering = false;
+            quiz = null;
+            submittedOption = null;
+            impactStarted = false;
+            hideKeyboard();
+            if (dataReady) displayQuestion(question);
+        }
+    }
+
+    private void drawNextQuiz(boolean duringFeedback) {
+        NextQuestion next = new NextQuestion();
         try {
             JSONObject body = quizParams();
             // GAP-07：当前敌人为 confuser 时下发 enemy_confuse=true（后端同组干扰项优先）
@@ -1082,10 +1111,12 @@ public class BattleView extends FrameLayout {
                     && "confuser".equals(enemy.optJSONObject("tpl").optString("id", ""))) {
                 body.put("enemy_confuse", true);
             }
-            request("/quiz/draw", body, this::displayQuestion);
+            request("/quiz/draw", body, next);
         } catch (Exception error) {
-            showRetry("未能加载题目", this::nextQuiz);
+            next.accept(null);
         }
+        if (duringFeedback) afterFeedback(next);
+        else next.run();
     }
 
     private void displayQuestion(JSONObject data) {
@@ -1251,7 +1282,6 @@ public class BattleView extends FrameLayout {
                 qBody.setText(mean);
                 qBody.setTextSize(mean.length() > 12 ? 21 : compact ? 24 : 27);
                 buildTiles(col, word.length());
-                col.addView(spacer(12));
                 LinearLayout spellRow = row();
                 spellInput = new EditText(getContext());
                 spellInput.setSingleLine(true);
@@ -1512,6 +1542,7 @@ public class BattleView extends FrameLayout {
             }
             tileRow.addView(line);
         }
+        tileRow.setPadding(0, 0, 0, dp(12));
         col.addView(tileRow);
     }
 
@@ -1847,7 +1878,7 @@ public class BattleView extends FrameLayout {
                 if ("quick".equals(mode)) {
                     boolean big = crit || wrongCnt > 0 || focusRevengeHit;
                     impact(big ? Sfx.CRIT : Sfx.HIT);
-                    afterFeedback(this::nextQuiz);
+                    drawNextQuiz(true);
                 } else {
                     hitEnemy(damage, crit, wrongCnt > 0 || focusRevengeHit, soulGain);
                 }
@@ -1914,7 +1945,7 @@ public class BattleView extends FrameLayout {
                     highlightOptions(answer, correctAnswer);
                 }
                 if (hp <= 0) finishRun(false);
-                else afterFeedback(this::nextQuiz);
+                else drawNextQuiz(true);
             }
         } catch (RuntimeException error) {
             // 后端已经记过一次答案，不能重提同一道题。
@@ -1959,7 +1990,7 @@ public class BattleView extends FrameLayout {
         damagePop.show((crit ? "暴击  " : revenge ? "复仇  " : "") + "−" + damage, accent, 395);
         refreshGoal();
         if (defeated) onKill(soulGain);
-        else afterFeedback(this::nextQuiz);
+        else drawNextQuiz(true);
     }
 
     private void hitPlayer(int atk) {
@@ -2507,9 +2538,10 @@ public class BattleView extends FrameLayout {
         clearOverlays();
         Runnable next = deferred;
         deferred = null;
+        // 暂停时后台可能已准备好下一题。恢复阅读计时，也要接收这份结果。
         if (feedbackAction != null) resumeFeedback();
-        else if (next != null) next.run();
-        else if (answering) {
+        if (next != null) next.run();
+        else if (feedbackAction == null && answering) {
             clock.resume();
             if (spellInput != null) focusSpell();
         }
