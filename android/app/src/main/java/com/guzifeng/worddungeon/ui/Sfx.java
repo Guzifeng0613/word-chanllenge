@@ -44,6 +44,18 @@ public final class Sfx {
         return Math.min(1f, prefs.getInt("vol_sfx", 85) / 100f);
     }
 
+    /** 首页空闲时分批生成采样，实际播放仍等用户开始。缓存只在音频线程读写。 */
+    public static void cacheImpacts(Context context) {
+        if (volume(context) > 0) POOL.execute(() -> cacheNext(0));
+    }
+
+    private static void cacheNext(int index) {
+        if (active) return;
+        int kind = index == 0 ? FLIP : IMPACTS[index - 1];
+        if (CACHE[kind] == null) CACHE[kind] = render(kind);
+        if (index < IMPACTS.length) POOL.execute(() -> cacheNext(index + 1));
+    }
+
     /** 分次预热，播放请求最多只需要等正在准备的那一个音效。 */
     public static void prepare(Context context) {
         if (context == null || volume(context) <= 0) return;

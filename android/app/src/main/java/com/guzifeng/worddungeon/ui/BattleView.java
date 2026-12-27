@@ -804,6 +804,9 @@ public class BattleView extends FrameLayout {
         difficulty = act.difficulty;
         runState = new RunState().toJson();
         layer = 1;
+        // The data task and the remaining resets can run in parallel. Its response
+        // is always delivered through the main queue after startRun returns.
+        loadOpening();
         enc = 0;          // V12.0：本层场次归零
         layerEncTotal = 1;
         layerFinal = false;
@@ -848,8 +851,6 @@ public class BattleView extends FrameLayout {
         playerHudBox.setVisibility(GONE);
         qbox.setVisibility(INVISIBLE);
         answerArea.setVisibility(INVISIBLE);
-        loadOpening();
-        initTts();
     }
 
     private void loadOpening() {
@@ -882,6 +883,13 @@ public class BattleView extends FrameLayout {
             showEnemy(stats.optJSONObject("enemy"));
         }
         displayQuestion(stats.optJSONObject("quiz"));
+        // Let the first playable frame through before binding system audio services.
+        int id = runId;
+        main.post(() -> {
+            if (id != runId || leaving || !isAttachedToWindow()) return;
+            if (!paused) Sfx.prepare(getContext());
+            initTts();
+        });
     }
 
     /** 离线 TTS（零网络）：设置页「单词发音」开关联动；不可用则静默不发音。 */
@@ -894,6 +902,9 @@ public class BattleView extends FrameLayout {
                 if (id != runId || tts == null || status != android.speech.tts.TextToSpeech.SUCCESS) return;
                 try {
                     ttsReady = tts.setLanguage(Locale.US) >= 0;
+                    if (ttsReady && answering && !paused && !leaving && quiz != null) {
+                        speakWord(quiz.optString("word"));
+                    }
                 } catch (RuntimeException error) {
                     android.util.Log.w("BattleView", "英语发音不可用", error);
                 }

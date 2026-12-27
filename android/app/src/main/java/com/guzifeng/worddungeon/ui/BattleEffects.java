@@ -17,7 +17,7 @@ import android.view.View;
 final class BattleEffects extends View {
     interface Contact { void show(boolean animated); }
 
-    private static final int TOUCH = 175, WAKE = 96, BURST = 294, SURGE = 390;
+    private static final int TOUCH = 175, WAKE = 116, BURST = 294, SURGE = 390;
     private static final int ICE = 0xFF00CDF5, BLUE = 0xFF1765EF, VIOLET = 0xFF8246F0;
     private static final int AMBER = 0xFFFFB626, FIRE = 0xFFED6022, CORAL = 0xFFF04752;
     private final float dp;

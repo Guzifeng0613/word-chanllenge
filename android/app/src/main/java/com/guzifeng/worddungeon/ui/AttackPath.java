@@ -32,7 +32,7 @@ final class AttackPath {
     float y(float t) { return cubic(sy, ay, by, ey, t); }
 
     static int duration(float distanceDp) {
-        return Math.round(90 + clamp(distanceDp * .095f, 0, 42));
+        return Math.round(90 + clamp(distanceDp * .059f, 0, 24));
     }
 
     static boolean milestone(int combo) {

@@ -138,12 +138,13 @@ public class MainActivity extends AppCompatActivity {
             try { Toast.makeText(this, "主页显示失败：" + e.getMessage(), Toast.LENGTH_LONG).show(); } catch (Throwable ignore) {}
         }
 
-        // 第一帧之后，在主线程空闲时只构建战斗的静态控件。首题、音频、计时仍等用户开始。
+        // 空闲时准备静态控件和声音数据，不抽题、启动计时或占用音频输出。
         root.postOnAnimation(() -> Looper.myQueue().addIdleHandler(() -> {
             if (battle == null && screen == Screen.HOME && !isFinishing() && !isDestroyed()
                     && root.isShown()) {
                 try {
                     battle = new BattleView(this);
+                    Sfx.cacheImpacts(this);
                 } catch (RuntimeException error) {
                     Log.w(TAG, "战斗控件将在开始时重试初始化", error);
                 }
@@ -428,8 +429,7 @@ public class MainActivity extends AppCompatActivity {
             next.animate().alpha(1f).translationX(0).translationY(0)
                     .setDuration(returning ? 115 : 140).setInterpolator(Ui.EASE).start();
         }
-        if (target == Screen.BATTLE) Sfx.prepare(this);
-        else if (target == Screen.HOME) Sfx.release();
+        if (target == Screen.HOME) Sfx.release();
     }
 
     private void refreshScreen() {

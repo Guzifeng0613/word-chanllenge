@@ -39,7 +39,7 @@ public class AttackPathTest {
 
     @Test public void travelHasAFixedCeilingAndStreaksKeepTheirMeaning() {
         assertEquals(90, AttackPath.duration(0));
-        assertEquals(132, AttackPath.duration(9999));
+        assertEquals(114, AttackPath.duration(9999));
         assertTrue(AttackPath.duration(80) < AttackPath.duration(360));
         for (int n = 0; n <= 21; n++) {
             assertEquals(n == 3 || n == 5 || n == 8 || n == 10 || n == 12 || n == 15 || n == 20,
