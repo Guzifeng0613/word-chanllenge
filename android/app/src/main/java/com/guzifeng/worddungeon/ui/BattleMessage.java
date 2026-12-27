@@ -118,7 +118,7 @@ final class BattleMessage extends LinearLayout {
         int left = Math.max(gap, Math.min(width - w - gap, Math.round(width * x / 100f) - w / 2));
         int top = Math.max(gap, Math.min(height - h - gap, Math.round(height * y / 100f) - h / 2));
         // 只有默认位置跟随题目和敌人。手动指定的位置始终使用已保存的中心坐标。
-        if (y == Positions.defaultY(anchor)) {
+        if (x == Positions.defaultX(anchor) && y == Positions.defaultY(anchor)) {
             if (damage && hitY > 0) top = Math.max(gap, Math.min(height - h - gap, hitY - h / 2));
             if (main && questionTop > 0) {
                 top = Math.max(gap, Math.min(top, questionTop - h - gap));
