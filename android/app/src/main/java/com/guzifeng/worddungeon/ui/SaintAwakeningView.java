@@ -35,7 +35,7 @@ public class SaintAwakeningView extends FrameLayout {
         super(c);
         titleMarginX = Ui.dp(c, 112);
         titleMarginY = Ui.dp(c, 94);
-        introOffset = Ui.dp(c, 13);
+        introOffset = Ui.dp(c, 8);
         setWillNotDraw(false);
         setBackgroundColor(0xf2f5f8ff);
         setContentDescription("圣者觉醒，词灵圣者，连续打卡 30 天。轻触关闭");
@@ -72,17 +72,18 @@ public class SaintAwakeningView extends FrameLayout {
     public void play(FrameLayout host) {
         host.addView(this, new LayoutParams(-1, -1));
         if (!Ui.motion(getContext())) {
-            postDelayed(dismiss, 1750);
+            postDelayed(dismiss, 1600);
             return;
         }
-        setAlpha(0f);
-        animator.setDuration(2020);
+        // 约 144ms 淡入淡出。奖励停留期间也始终可以点按跳过。
+        setAlpha(.6f);
+        animator.setDuration(1600);
         animator.setInterpolator(new LinearInterpolator());
         animator.addUpdateListener(a -> {
             progress = a.getAnimatedFraction();
-            float enter = Math.min(1, progress / .18f);
-            setAlpha(Math.min(enter, (1 - progress) / .14f));
-            message.setTranslationY(introOffset * (1 - Ui.EASE.getInterpolation(enter)));
+            float enter = Ui.EASE.getInterpolation(Math.min(1, progress / .09f));
+            setAlpha(Math.min(.6f + .4f * enter, (1 - progress) / .09f));
+            message.setTranslationY(introOffset * (1 - enter));
             invalidate();
         });
         animator.addListener(new AnimatorListenerAdapter() {
