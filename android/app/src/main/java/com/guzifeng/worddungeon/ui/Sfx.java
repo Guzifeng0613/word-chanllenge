@@ -72,13 +72,31 @@ public final class Sfx {
 
     /** Separate static tracks allow a hit to interrupt a tick without waiting for it to finish. */
     public static void play(Context context, int kind) {
+        play(context, kind, false);
+    }
+
+    /** Keep both system service calls off the touch path. Vibration also works when muted. */
+    static void playImpact(Context context, int kind) {
+        play(context, kind, true);
+    }
+
+    private static void play(Context context, int kind, boolean withTouch) {
         if (context == null || kind < 0 || kind >= TRACKS.length) return;
         float volume = volume(context);
-        if (volume <= 0) return;
+        if (volume <= 0 && !withTouch) return;
+        Context app = withTouch ? context.getApplicationContext() : null;
         active = true;
         int id = session;
         POOL.execute(() -> {
             if (!active || id != session) return;
+            if (withTouch) {
+                try {
+                    Ui.impact(app, kind);
+                } catch (RuntimeException unavailable) {
+                    // A missing vibrator must not suppress the sound or interrupt the round.
+                }
+            }
+            if (volume <= 0 || !active || id != session) return;
             AudioTrack track = output(kind);
             if (track == null || !active || id != session) return;
             try {

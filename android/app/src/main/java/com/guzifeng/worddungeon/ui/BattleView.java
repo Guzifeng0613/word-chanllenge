@@ -2062,8 +2062,7 @@ public class BattleView extends FrameLayout {
     // ── 敌人/玩家受击 ─────────────────────────
 
     private void impact(int kind) {
-        Sfx.play(getContext(), kind);
-        Ui.impact(getContext(), kind);
+        Sfx.playImpact(getContext(), kind);
     }
 
     private View attackTarget(int nextCombo) {

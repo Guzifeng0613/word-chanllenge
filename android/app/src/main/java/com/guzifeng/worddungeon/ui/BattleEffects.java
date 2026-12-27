@@ -191,13 +191,14 @@ final class BattleEffects extends View {
 
     @Override protected void onDraw(Canvas c) {
         long now = SystemClock.uptimeMillis();
+        boolean justReleased = firstShotFrame && now - shotAt < 50;
         if (shotAt != 0) {
             float age = now - shotAt;
             if (age < TOUCH) contact(c, age / TOUCH);
             if (aimed && age < flight + WAKE) trail(c, age);
             firstShotFrame = false;
         }
-        if (burstAt != 0) {
+        if (burstAt != 0 && !(justReleased && selfHit)) {
             float age = now - burstAt;
             float t = age / (chain || lethal ? SURGE : BURST);
             if (t < 1) impact(c, t);
@@ -262,7 +263,7 @@ final class BattleEffects extends View {
             c.drawArc(-r, -r, r, r, 196, 98, false, ink);
             c.restore();
         }
-        if (age < 15f || (firstShotFrame && age < 30f) || head - tail < .001f) return;
+        if (age < 15f || (firstShotFrame && age < 50f) || head - tail < .001f) return;
         // Sample the trajectory once per frame. Reuse its normals for the wake and both filaments.
         int n = px.length - 1;
         float dx = 1, dy = 0;
