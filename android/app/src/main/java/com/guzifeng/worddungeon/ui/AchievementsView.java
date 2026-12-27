@@ -133,9 +133,11 @@ public class AchievementsView extends LinearLayout {
             LinearLayout row = new LinearLayout(act);
             row.setBaselineAligned(false);
             for (int i = first; i < Math.min(ACH_DEFS.length, first + cols); i++) {
-                if (i > first) row.addView(Ui.spacer(act, 10));
                 String[] def = ACH_DEFS[i];
-                row.addView(cell(def, earned.contains(def[3])), new LayoutParams(0, -1, 1));
+                // 行内不能混入定高 spacer，否则 LinearLayout 以 spacer 的高度测量整行。
+                LayoutParams cellParams = new LayoutParams(0, LayoutParams.MATCH_PARENT, 1);
+                if (i > first) cellParams.leftMargin = dp(10);
+                row.addView(cell(def, earned.contains(def[3])), cellParams);
             }
             LayoutParams params = new LayoutParams(-1, -2);
             params.topMargin = dp(10);
