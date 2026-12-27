@@ -38,11 +38,18 @@ import java.util.Set;
 /** 本局战报。词汇回顾可滚动，退出和再战操作固定在底部。 */
 public class ResultView extends FrameLayout {
     private final MainActivity act;
-    private final LinearLayout shell, body;
+    private final LinearLayout shell;
     private final ScrollView scroll;
     private final TextView again;
-    private TextView essence, streak, level, xp;
+    private ImageView badge, rewardsArrow;
+    private GoalDial gauge;
+    private TextView headline, subhead, answers, comboValue, lastLabel, lastValue;
+    private TextView essence, souls, streak, level, xp;
+    private LinearLayout rewardDetails;
     private View xpFill;
+    private WordGroup learned, missed;
+    private int badgeState = -1;
+    private Confetti confetti;
     private int runNumber;
     private final Runnable celebrate = this::showConfetti;
 
@@ -55,8 +62,13 @@ public class ResultView extends FrameLayout {
         scroll = new ScrollView(c);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
-        body = column();
+        LinearLayout body = column();
         body.setPadding(0, dp(16), 0, dp(6));
+        body.addView(summary());
+        body.addView(spacer(12));
+        body.addView(rewards());
+        body.addView(spacer(12));
+        body.addView(words());
         scroll.addView(body);
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout controls = row();
@@ -87,19 +99,17 @@ public class ResultView extends FrameLayout {
         int run = ++runNumber;
         int souls = act.souls;
         int cards = act.runCards;
-        body.removeAllViews();
         scroll.scrollTo(0, 0);
         boolean endless = "endless".equals(mode);
         int accuracy = questions > 0 ? Math.round(correct * 100f / questions) : 0;
-        body.addView(summary(win, mode, layer, questions, accuracy, maxCombo, kills));
-        body.addView(spacer(12));
-        body.addView(rewards(act.soulsGained));
-        body.addView(spacer(12));
-        body.addView(words());
+        bindSummary(win, mode, layer, questions, accuracy, maxCombo, kills);
+        resetRewards();
+        learned.bind(act.runNewWords);
+        missed.bind(act.runWrongWords);
         again.setText(endless ? "再战深渊" : win ? "再来一局" : "再战一局");
         if (win) {
             Ui.vibrate(act, new long[]{0, 60, 50, 90, 60, 120});
-            if (Ui.motion(act)) postDelayed(celebrate, 260);
+            if (Ui.motion(act)) post(celebrate);
         }
         Sfx.play(act, win ? Sfx.WIN : Sfx.FAIL);
 
@@ -133,6 +143,7 @@ public class ResultView extends FrameLayout {
                     level.setText("本局结算失败");
                     xp.setText("");
                     if (act.screen() == MainActivity.Screen.RESULT) {
+                        setRewardsExpanded(true, false);
                         TopToast.error(act, "结算失败，请在学习统计中核对本局记录");
                     }
                 });
@@ -160,8 +171,50 @@ public class ResultView extends FrameLayout {
         return names.toString();
     }
 
-    private LinearLayout summary(boolean win, String mode, int layer, int questions,
-                                 int accuracy, int maxCombo, int kills) {
+    private LinearLayout summary() {
+        LinearLayout panel = panel();
+        LinearLayout top = row();
+        badge = new ImageView(act);
+        badge.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        badge.setScaleType(ImageView.ScaleType.CENTER);
+        top.addView(badge, dp(52), dp(52));
+        top.addView(spacer(13));
+        LinearLayout copy = column();
+        headline = Ui.text(act, "", 24, Ui.TXT, true);
+        subhead = Ui.text(act, "", 13, Ui.MUT, false);
+        copy.addView(headline);
+        copy.addView(spacer(2));
+        copy.addView(subhead);
+        top.addView(copy, share());
+        panel.addView(top);
+        divider(panel);
+
+        LinearLayout performance = row();
+        gauge = new GoalDial(act, "正确率", Ui.BLUE);
+        performance.addView(gauge, dp(96), dp(96));
+        performance.addView(spacer(20));
+        LinearLayout rows = column();
+        answers = stat(rows, Ui.text(act, "答题数", 13, Ui.MUT, false));
+        comboValue = stat(rows, Ui.text(act, "最高连击", 13, Ui.MUT, false));
+        lastLabel = Ui.text(act, "", 13, Ui.MUT, false);
+        lastValue = stat(rows, lastLabel);
+        performance.addView(rows, share());
+        panel.addView(performance);
+        return panel;
+    }
+
+    private TextView stat(LinearLayout parent, TextView title) {
+        LinearLayout line = row();
+        line.setMinimumHeight(dp(30));
+        line.addView(title, share());
+        TextView value = Ui.text(act, "", 17, Ui.TXT, true);
+        line.addView(value);
+        parent.addView(line);
+        return value;
+    }
+
+    private void bindSummary(boolean win, String mode, int layer, int questions,
+                             int accuracy, int maxCombo, int kills) {
         boolean endless = "endless".equals(mode);
         String heading, note;
         if (endless) {
@@ -175,66 +228,90 @@ public class ResultView extends FrameLayout {
             note = win ? "击败深渊领主，完成 " + GameConfig.LAYER_COUNT + " 层远征"
                     : "抵达第 " + layer + " 层，击败 " + kills + " 个敌人";
         }
-        LinearLayout panel = panel();
-        LinearLayout top = row();
-        ImageView icon = Ui.icon(act, win ? "trophy" : "shield", 28, win ? Ui.GOLD : Ui.CYAN);
-        icon.setScaleType(ImageView.ScaleType.CENTER);
-        icon.setBackground(win ? Ui.gradient(18, 0xfffff2ce, 0xffffd581, 45)
-                : Ui.gradient(18, 0xffddf1ff, 0xffbfdcff, 45));
-        top.addView(icon, dp(52), dp(52));
-        top.addView(spacer(13));
-        LinearLayout copy = column();
-        copy.addView(Ui.text(act, heading, 24, Ui.TXT, true));
-        copy.addView(spacer(2));
-        copy.addView(Ui.text(act, note, 13, Ui.MUT, false));
-        top.addView(copy, share());
-        panel.addView(top);
-        divider(panel);
-
-        LinearLayout performance = row();
-        GoalDial gauge = new GoalDial(act, "正确率", Ui.BLUE);
+        int state = win ? 1 : 0;
+        if (state != badgeState) {
+            badgeState = state;
+            badge.setImageDrawable(new Symbol(win ? "trophy" : "shield", dp(28), win ? Ui.GOLD : Ui.CYAN));
+            badge.setBackground(win ? Ui.gradient(18, 0xfffff2ce, 0xffffd581, 45)
+                    : Ui.gradient(18, 0xffddf1ff, 0xffbfdcff, 45));
+        }
+        headline.setText(heading);
+        subhead.setText(note);
         gauge.setPercent(accuracy);
-        gauge.post(() -> gauge.setProgress(accuracy / 100f));
-        performance.addView(gauge, dp(96), dp(96));
-        performance.addView(spacer(20));
-        LinearLayout rows = column();
-        rows.addView(stat("答题数", questions));
-        rows.addView(stat("最高连击", maxCombo));
-        rows.addView(endless ? stat("击败敌人", kills) : stat("新学词", act.runNewWords.size()));
-        performance.addView(rows, share());
-        panel.addView(performance);
-        return panel;
+        gauge.setProgress(accuracy / 100f);
+        answers.setText(String.valueOf(questions));
+        comboValue.setText(String.valueOf(maxCombo));
+        lastLabel.setText(endless ? "击败敌人" : "新学词");
+        lastValue.setText(String.valueOf(endless ? kills : act.runNewWords.size()));
     }
 
-    private View stat(String title, int value) {
-        LinearLayout line = row();
-        line.setMinimumHeight(dp(30));
-        line.addView(Ui.text(act, title, 13, Ui.MUT, false), share());
-        line.addView(Ui.text(act, String.valueOf(value), 17, Ui.TXT, true));
-        return line;
-    }
-
-    private View rewards(int soulsGained) {
+    private View rewards() {
         LinearLayout panel = panel();
-        panel.addView(Ui.text(act, "本局收获", 16, Ui.TXT, true));
-        panel.addView(spacer(9));
+        panel.setPadding(dp(17), dp(3), dp(17), dp(3));
+        LinearLayout toggle = row();
+        toggle.setMinimumHeight(dp(50));
+        toggle.addView(Ui.icon(act, "gift", 20, Ui.CYAN));
+        toggle.addView(spacer(9));
+        toggle.addView(Ui.text(act, "本局收获", 16, Ui.TXT, true), share());
+        rewardsArrow = Ui.icon(act, "chevron", 17, Ui.MUT);
+        toggle.addView(rewardsArrow);
+        Ui.pressable(toggle);
+        toggle.setOnClickListener(v -> setRewardsExpanded(rewardDetails.getVisibility() != VISIBLE, true));
+        panel.addView(toggle);
+
+        rewardDetails = column();
+        rewardDetails.setPadding(0, dp(4), 0, dp(14));
         LinearLayout values = row();
         essence = reward(values, "spark", "精华", "—", Ui.GOLD);
-        reward(values, "layers", "词魂", "+" + soulsGained, Ui.CYAN);
+        souls = reward(values, "layers", "词魂", "—", Ui.CYAN);
         streak = reward(values, "flame", "连续打卡", "—", Ui.ORANGE);
-        panel.addView(values);
-        divider(panel);
+        rewardDetails.addView(values);
+        divider(rewardDetails);
         LinearLayout player = row();
         level = Ui.text(act, "正在结算…", 13, Ui.TXT, true);
         xp = Ui.text(act, "", 12, Ui.MUT, false);
         player.addView(level, share());
         player.addView(xp);
-        panel.addView(player);
-        panel.addView(spacer(7));
+        rewardDetails.addView(player);
+        rewardDetails.addView(spacer(7));
         View[] progress = Ui.bar(act, 0f, Ui.BLUE, 0xff48a3ff, 6);
         xpFill = progress[1];
-        panel.addView(progress[0]);
+        rewardDetails.addView(progress[0]);
+        panel.addView(rewardDetails);
         return panel;
+    }
+
+    private void resetRewards() {
+        setRewardsExpanded(false, false);
+        essence.setText("—");
+        souls.setText("+" + act.soulsGained);
+        streak.setText("—");
+        level.setText("正在结算…");
+        xp.setText("");
+        setExperience(0, 1);
+    }
+
+    private void setRewardsExpanded(boolean show, boolean animate) {
+        boolean motion = animate && Ui.motion(act);
+        float rotation = show ? -90 : 90;
+        View toggle = (View) rewardsArrow.getParent();
+        toggle.setContentDescription(show ? "收起本局收获" : "展开本局收获");
+        rewardsArrow.animate().cancel();
+        if (motion) {
+            rewardsArrow.animate().rotation(rotation).setDuration(145).setInterpolator(Ui.EASE).start();
+        } else {
+            rewardsArrow.setRotation(rotation);
+        }
+        rewardDetails.animate().cancel();
+        rewardDetails.setVisibility(show ? VISIBLE : GONE);
+        if (motion && show) {
+            rewardDetails.setAlpha(.72f);
+            rewardDetails.setTranslationY(-dp(4));
+            rewardDetails.animate().alpha(1).translationY(0).setDuration(145).setInterpolator(Ui.EASE).start();
+        } else {
+            rewardDetails.setAlpha(1);
+            rewardDetails.setTranslationY(0);
+        }
     }
 
     private TextView reward(LinearLayout parent, String icon, String title, String value, int color) {
@@ -263,6 +340,10 @@ public class ResultView extends FrameLayout {
         int required = BackendRouter.XP_BASE * lv;
         level.setText(GameConfig.TITLE_NAMES[GameConfig.titleStage(lv)] + "  Lv." + lv);
         xp.setText(current + " / " + required + " XP");
+        setExperience(current, required);
+    }
+
+    private void setExperience(int current, int required) {
         LinearLayout.LayoutParams fill = (LinearLayout.LayoutParams) xpFill.getLayoutParams();
         fill.weight = Math.max(0, Math.min(1, current / (float) required));
         xpFill.setLayoutParams(fill);
@@ -270,71 +351,105 @@ public class ResultView extends FrameLayout {
 
     private View words() {
         LinearLayout panel = panel();
-        panel.addView(Ui.text(act, "本局新学  " + act.runNewWords.size(), 16, Ui.TXT, true));
-        panel.addView(spacer(7));
-        panel.addView(chips(act.runNewWords, false));
+        learned = new WordGroup(panel, false);
         panel.addView(spacer(9));
-        LinearLayout heading = row();
-        heading.addView(Ui.text(act, "待复习  " + act.runWrongWords.size(), 16, Ui.TXT, true), share());
-        if (!act.runWrongWords.isEmpty()) {
-            TextView open = Ui.button(act, "去错词本复习", 0, Ui.CYAN, false);
-            open.setPadding(dp(6), 0, 0, 0);
-            open.setOnClickListener(v -> act.show(MainActivity.Screen.WRONGBOOK));
-            heading.addView(open);
-        } else {
-            heading.setPadding(0, dp(4), 0, dp(7));
-        }
-        panel.addView(heading);
-        panel.addView(chips(act.runWrongWords, true));
+        missed = new WordGroup(panel, true);
         return panel;
     }
 
-    private View chips(List<String> source, boolean wrong) {
-        if (source.isEmpty()) {
-            return Ui.text(act, wrong ? "本局没有错词" : "本局没有新词", 13, Ui.MUT, false);
-        }
-        return new WordStrip(source, wrong);
-    }
-
-    /** 保留全部词条。长局只构造首批可见词，向右滑到末端时再追加一屏。 */
-    private final class WordStrip extends HorizontalScrollView {
-        private final LinearLayout items;
-        private final List<String> words;
+    private final class WordGroup {
+        private final TextView title, empty;
+        private final LinearLayout heading;
+        private final WordStrip strip;
         private final boolean wrong;
 
-        WordStrip(List<String> source, boolean wrong) {
+        WordGroup(LinearLayout parent, boolean wrong) {
+            this.wrong = wrong;
+            heading = row();
+            title = Ui.text(act, "", 16, Ui.TXT, true);
+            heading.addView(title, share());
+            if (wrong) {
+                TextView open = Ui.button(act, "去错词本复习", 0, Ui.CYAN, false);
+                open.setPadding(dp(6), 0, 0, 0);
+                open.setOnClickListener(v -> act.show(MainActivity.Screen.WRONGBOOK));
+                heading.addView(open);
+            } else {
+                heading.setPadding(0, 0, 0, dp(7));
+            }
+            parent.addView(heading);
+            empty = Ui.text(act, wrong ? "本局没有错词" : "本局没有新词", 13, Ui.MUT, false);
+            parent.addView(empty);
+            strip = new WordStrip(wrong);
+            parent.addView(strip);
+        }
+
+        void bind(List<String> words) {
+            boolean any = !words.isEmpty();
+            title.setText((wrong ? "待复习  " : "本局新学  ") + words.size());
+            heading.setVisibility(any ? VISIBLE : GONE);
+            empty.setVisibility(any ? GONE : VISIBLE);
+            strip.setVisibility(any ? VISIBLE : GONE);
+            strip.bind(words);
+        }
+    }
+
+    /** 首屏复用一批词条控件，长局滑到末端时再追加。新一局释放多余控件。 */
+    private final class WordStrip extends HorizontalScrollView {
+        private static final int BATCH = 12;
+        private final LinearLayout items;
+        private final List<String> words = new ArrayList<>();
+        private final boolean wrong;
+        private int shown;
+
+        WordStrip(boolean wrong) {
             super(act);
             this.wrong = wrong;
-            words = new ArrayList<>(source);
             setHorizontalScrollBarEnabled(false);
             items = row();
             addView(items);
+        }
+
+        void bind(List<String> source) {
+            words.clear();
+            scrollTo(0, 0);
+            words.addAll(source);
+            shown = 0;
+            int count = items.getChildCount();
+            if (count > BATCH) items.removeViews(BATCH, count - BATCH);
             appendBatch();
+            for (int i = shown; i < items.getChildCount(); i++) items.getChildAt(i).setVisibility(GONE);
         }
 
         @Override protected void onScrollChanged(int l, int t, int oldL, int oldT) {
             super.onScrollChanged(l, t, oldL, oldT);
-            if (items != null && items.getChildCount() < words.size()
+            if (items != null && shown < words.size()
                     && l + getWidth() + dp(160) > items.getWidth()) appendBatch();
         }
 
         private void appendBatch() {
-            int first = items.getChildCount();
-            for (int i = first; i < Math.min(first + 14, words.size()); i++) {
-                String word = words.get(i);
-                TextView chip = Ui.text(act, word, 14, wrong ? Ui.RED : Ui.CYAN, true);
-                chip.setSingleLine();
-                chip.setMinHeight(dp(44));
-                chip.setMinWidth(dp(44));
-                chip.setGravity(Gravity.CENTER);
-                chip.setPadding(dp(13), dp(6), dp(13), dp(6));
-                chip.setBackground(Ui.card(13, wrong ? 0xffffebef : Ui.CARD2, 0, 0));
-                Ui.pressable(chip);
-                chip.setOnClickListener(v -> lookup(word));
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-                if (i > 0) params.leftMargin = dp(7);
-                items.addView(chip, params);
+            int end = Math.min(shown + BATCH, words.size());
+            while (shown < end) {
+                TextView chip = (TextView) items.getChildAt(shown);
+                if (chip == null) chip = createChip();
+                chip.setVisibility(VISIBLE);
+                chip.setText(words.get(shown++));
             }
+        }
+
+        private TextView createChip() {
+            TextView chip = Ui.text(act, "", 14, wrong ? Ui.RED : Ui.CYAN, true);
+            chip.setSingleLine();
+            chip.setMinHeight(dp(44));
+            chip.setMinWidth(dp(44));
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(13), dp(6), dp(13), dp(6));
+            chip.setBackground(Ui.card(13, wrong ? 0xffffebef : Ui.CARD2, 0, 0));
+            Ui.pressable(chip);
+            chip.setOnClickListener(v -> lookup(((TextView) v).getText().toString()));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            if (shown > 0) params.leftMargin = dp(7);
+            items.addView(chip, params);
+            return chip;
         }
     }
 
@@ -387,9 +502,13 @@ public class ResultView extends FrameLayout {
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             window.setDimAmount(.24f);
-            if (!Ui.motion(c)) window.setWindowAnimations(0);
+            window.setWindowAnimations(0);
         }
         dialog.show();
+        if (Ui.motion(c)) {
+            scroll.setAlpha(.74f);
+            scroll.animate().alpha(1).setDuration(130).setInterpolator(Ui.EASE).start();
+        }
         if (window != null) {
             int width = c.getResources().getConfiguration().screenWidthDp;
             window.setLayout(Ui.dp(c, Math.min(480, width - 36)), LayoutParams.WRAP_CONTENT);
@@ -436,9 +555,11 @@ public class ResultView extends FrameLayout {
 
     private void showConfetti() {
         if (!isAttachedToWindow() || !Ui.motion(act)) return;
-        Confetti layer = new Confetti(act);
-        addView(layer, new LayoutParams(-1, -1));
-        layer.play();
+        if (confetti == null) {
+            confetti = new Confetti(act);
+            addView(confetti, new LayoutParams(-1, -1));
+        }
+        confetti.play();
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -464,21 +585,19 @@ public class ResultView extends FrameLayout {
                 delays[i] = random.nextFloat() * .25f;
                 sizes[i] = Ui.dp(context, 2 + random.nextFloat() * 2);
             }
-        }
-
-        void play() {
-            animator.setDuration(1650);
+            animator.setDuration(1150);
             animator.setInterpolator(new LinearInterpolator());
             animator.addUpdateListener(a -> {
                 phase = a.getAnimatedFraction();
                 invalidate();
-                if (phase >= 1f) post(this::remove);
+                if (phase >= 1f) setVisibility(GONE);
             });
-            animator.start();
         }
 
-        private void remove() {
-            if (getParent() instanceof FrameLayout) ((FrameLayout) getParent()).removeView(this);
+        void play() {
+            phase = 0;
+            setVisibility(VISIBLE);
+            animator.start();
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -499,7 +618,7 @@ public class ResultView extends FrameLayout {
 
         @Override protected void onDetachedFromWindow() {
             animator.cancel();
-            post(this::remove);
+            setVisibility(GONE);
             super.onDetachedFromWindow();
         }
     }
