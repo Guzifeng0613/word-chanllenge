@@ -1,83 +1,71 @@
 # 单词地下城 · Word Dungeon
 
-> 应试单词 · 战斗 Roguelike。认出一个单词就是一次攻击，答错一次就会挨打；错词按错误次数分级，顽固词会反复出现，直到你真正掌握。
+在单词地下城里，每答对一题就发动一次攻击。你可以带着一本考试词书完成五层远征，也可以在快刷里集中练词，或在无尽模式里挑战个人纪录。系统会根据答题记录安排后续复习。
 
-一个可直接安装运行的 **Android 原生单机背词应用**：内置 8920 个单词、5 本考试词书，把答题的正误与快慢转化为直观的战斗攻防、连击与成长反馈，并通过错词分级、间隔重复和快刷新词调度，让复习节奏贴合记忆规律。全程本地运行，**无账号、无广告、不连服务器、不采集数据**，无网络环境也能完整使用。
-
-- 纯 Java 原生开发，界面全部用 Canvas 自绘，不依赖第三方 UI / 游戏引擎
-- 进程内本地路由承载业务逻辑，没有 HTTP / Socket 网络服务
-- SQLite 本地存储，音效由 AudioTrack 实时合成，零外部音频资源
+Android 原生单机应用内置 8,920 个单词和 5 本考试词书，学习进度保存在本机 SQLite 数据库。无需账号和服务器，断网可用。
 
 ## 界面速览
 
+`feature/mac-ui` 分支采用浅色磨砂界面。首页保留今日目标、复习入口和开始按钮。点右上角的「我的进度」可查看角色等级、词书和复习配额。战斗中点「详情」可查看敌人、扣血规则、场内目标和已选卡牌。结算时展开「本局收获」查看奖励。
+
+答题后，点按答题区域即可跳过释义。自动停留时间默认 1 秒，可在**设置 → 体验 → 答题反馈时长**中调到 0.5～3 秒。同一页还能调整打击音效、震动触感和「减少动态效果」。
+
 <table>
   <tr>
-    <td align="center"><b>主页</b><br>模式切换 · 词书难度 · 今日复习</td>
-    <td align="center"><b>远征战斗</b><br>敌人血条 · 倒计时 · 题型阶梯</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/agent-flow/screenshots/01-home.png" width="240"></td>
-    <td align="center"><img src="docs/agent-flow/screenshots/07-battle-campaign.png" width="240"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>快刷战斗</b><br>词频加权 · 高频集中刷词</td>
-    <td align="center"><b>结算页</b><br>正确率 · 连击 · 新学词与错词</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/agent-flow/screenshots/06-battle-quick.png" width="240"></td>
-    <td align="center"><img src="docs/agent-flow/screenshots/09-result.png" width="240"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>词境商店</b><br>词魂兑换补给与词典卡</td>
-    <td align="center"><b>复习之泉</b><br>回血并复盘本层错词</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/agent-flow/screenshots/11-shop.png" width="240"></td>
-    <td align="center"><img src="docs/agent-flow/screenshots/10-spring.png" width="240"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>翻牌抽卡</b><br>稀有度保底 · 史诗压轴</td>
-    <td align="center"><b>错词本</b><br>顽固 / 易错 / 生疏分级</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/agent-flow/screenshots/08-choice-flip.png" width="240"></td>
-    <td align="center"><img src="docs/agent-flow/screenshots/03-wrongbook.png" width="240"></td>
+    <td align="center"><b>首页</b><br><img src="docs/mac-ui/home.png" alt="首页" width="240"></td>
+    <td align="center"><b>远征答题</b><br><img src="docs/mac-ui/battle.png" alt="远征答题" width="240"></td>
+    <td align="center"><b>远征结算</b><br><img src="docs/mac-ui/result.png" alt="远征结算" width="240"></td>
   </tr>
 </table>
 
+<details>
+<summary>查看战斗反馈、快刷、拼写、选卡、商店、复习和设置等 15 张截图</summary>
+
+<table>
+  <tr>
+    <td align="center"><b>我的进度</b><br><img src="docs/mac-ui/profile.png" alt="我的进度" width="240"></td>
+    <td align="center"><b>战斗详情</b><br><img src="docs/mac-ui/details.png" alt="战斗详情" width="240"></td>
+    <td align="center"><b>命中反馈</b><br><img src="docs/mac-ui/hit.png" alt="命中反馈" width="240"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>快刷</b><br><img src="docs/mac-ui/quick.png" alt="快刷" width="240"></td>
+    <td align="center"><b>拼写输入</b><br><img src="docs/mac-ui/spelling.png" alt="拼写输入" width="240"></td>
+    <td align="center"><b>战斗奖励</b><br><img src="docs/mac-ui/reward.png" alt="战斗奖励" width="240"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>复习之泉</b><br><img src="docs/mac-ui/spring.png" alt="复习之泉" width="240"></td>
+    <td align="center"><b>词境商店</b><br><img src="docs/mac-ui/shop.png" alt="词境商店" width="240"></td>
+    <td align="center"><b>词魂祭坛</b><br><img src="docs/mac-ui/altar.png" alt="词魂祭坛" width="240"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>错词本</b><br><img src="docs/mac-ui/wrongbook.png" alt="错词本" width="240"></td>
+    <td align="center"><b>学习统计</b><br><img src="docs/mac-ui/stats.png" alt="学习统计" width="240"></td>
+    <td align="center"><b>成就墙</b><br><img src="docs/mac-ui/achievements.png" alt="成就墙" width="240"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>学习设置</b><br><img src="docs/mac-ui/settings.png" alt="学习设置" width="240"></td>
+    <td align="center"><b>体验设置</b><br><img src="docs/mac-ui/experience.png" alt="体验设置" width="240"></td>
+    <td align="center"><b>提示框位置</b><br><img src="docs/mac-ui/positions.png" alt="提示框位置" width="240"></td>
+  </tr>
+</table>
+
+</details>
+
+截图来自 Android 15 模拟器中的原生应用。不同截图来自不同对局，进度以各自的测试记录为准。
+
 ## 1. 快速开始
 
-环境要求：**JDK 17** 与 **Android SDK**（compileSdk / targetSdk 34、build-tools 34.0.0）；最低支持 Android 5.1（minSdk 22）。工程为纯原生 Gradle 项目，无需 Node、Capacitor 或任何后端服务。
+使用 JDK 17 或 21、Android SDK Platform 35 和 Build Tools 35.0.1。工程通过 Gradle Wrapper 构建，最低支持 Android 5.1（API 22），目标 API 为 34。
 
-```bash
-# 1) 克隆仓库并进入 Android 工程
-git clone git@github.com:Guzifeng0613/word-chanllenge.git
-cd word-chanllenge/android
-
-# 2) 构建调试版 APK
-./gradlew assembleDebug
-
-# 3) 构建发布版 APK
-./gradlew assembleRelease
-
-# 4) 直接安装到已连接的设备或模拟器
-./gradlew installDebug
+```powershell
+git clone --branch feature/mac-ui https://github.com/Guzifeng0613/word-chanllenge.git
+Set-Location word-chanllenge/android
+.\gradlew.bat :app:assembleDebug
 ```
 
-构建产物路径：
+调试包生成在 `android/app/build/outputs/apk/debug/app-debug.apk`。连接调试设备后，可在 `android` 目录运行 `.\gradlew.bat :app:installDebug`。macOS 和 Linux 下请使用 `./gradlew`。
 
-```text
-app/build/outputs/apk/debug/app-debug.apk        # 调试版
-app/build/outputs/apk/release/app-release.apk    # 发布版
-```
-
-可用 aapt2 核验安装包版本号：
-
-```bash
-aapt2 dump badging app/build/outputs/apk/release/app-release.apk | grep versionName
-```
-
-Windows 环境下把 `./gradlew` 替换为 `gradlew.bat` 即可，命令与参数完全一致。
+本分支沿用原应用包名、数据库和版本号。安装包签名不一致时无法直接覆盖安装。已有学习记录的用户请先从**设置 → 数据 → 导出学习数据**保存备份，或在独立模拟器中试用。正式签名需要项目自己的发布密钥。
 
 ## 2. 三种玩法模式
 
@@ -85,7 +73,7 @@ Windows 环境下把 `./gradlew` 替换为 `gradlew.bat` 即可，命令与参�
 | --- | --- | --- |
 | **远征** | 逐层闯关的地下城，每层含普通敌人、精英怪与守层 Boss，拼写题比例与敌人强度随层数提升 | 系统学习主线，从新词到通关完整闭环 |
 | **无尽** | 无层数上限的深渊，敌人生命每层 +15%、攻击每层 +10%，定期轮换 Boss 模板 | 已有词汇量后的持续挑战与冲榜 |
-| **快刷** | 分普通 / 进阶 / 地狱三档，按词频加权抽取高频词，普通档启用新词调度状态机 | 考前集中、快速过词 |
+| **快刷** | 分普通 / 困难 / 地狱三档，按词频加权抽取高频词，普通档启用新词调度状态机 | 考前集中、快速过词 |
 
 ## 3. 答题与记忆引擎
 
@@ -104,23 +92,23 @@ Windows 环境下把 `./gradlew` 替换为 `gradlew.bat` 即可，命令与参�
 - **词魂经济**：答题获得词魂，在词境商店购买血药（30）、临时祝福、献祭与词典卡；词典卡目录共 25 张，按普通 50 / 稀有 85 / 史诗 150 分档，抽取带稀有度保底。
 - **祭坛永久祝福**：以精华升级词锋、体魄、引力、先知、复苏、贪婪六项永久能力，重置学习进度后依然保留。
 - **成长体系**：等级经验、四阶称号（词灵使 / 词灵行者 / 词灵领主 / 词灵圣者）、连续打卡火花、15 项成就，称号与火花双满触发“圣者觉醒”彩蛋；每层设复习之泉，回血并复盘本层错词。
-- **反馈**：命中、暴击、受击、击杀、升级、翻牌六种短音效由 AudioTrack 用正弦波加衰减包络实时合成，配合系统震动提供触感，均可在设置中关闭。
+- **反馈**　答对时选项先变色，敌人受击回弹并显示掉血数字。重击和击杀有交叉斩痕，答错时选项轻震并标出正解。短音效由本机合成，系统触感可单独关闭。
 
 ## 5. 工程结构
 
-当前发布的 Android 客户端为纯原生实现，35 个 Java 源文件、约 1.4 万行，按包划分职责：
+Android 工程按以下目录划分职责。
 
 ```text
 word-chanllenge/
 └── android/app/src/main/
     ├── java/com/guzifeng/worddungeon/
-    │   ├── App.java                 # 应用入口、崩溃日志
+    │   ├── App.java                 # 应用入口、数据队列和崩溃日志
     │   ├── MainActivity.java        # 主界面与页面调度
-    │   ├── core/                    # 12 个：词库、出题、记忆、快刷、伤害、敌人、道具目录
+    │   ├── core/                    # 词库、出题、记忆、快刷、伤害、敌人、道具目录
     │   ├── server/
     │   │   └── BackendRouter.java   # 进程内本地路由（方法调用，非网络服务）
     │   ├── store/                   # ProgressStore(SQLite)、Positions(界面位置)
-    │   └── ui/                      # 18 个 Canvas 自绘页面与组件
+    │   └── ui/                      # 原生页面、控件、插画和动效
     ├── assets/data/
     │   ├── wordbooks.json           # 8920 词 / 5 词书，数据源 ECDICT(MIT)
     │   └── confuse-groups.json      # 18 组易混词
@@ -146,19 +134,29 @@ word-chanllenge/
 
 数据库升级通过版本号触发迁移回调，以新增列、新建表方式平滑升级，已有学习数据不会因版本更新丢失。
 
-## 7. 技术栈与设计取舍
+## 7. 界面与动效
 
-- **纯原生、轻依赖**：仅依赖 AndroidX `appcompat` 与 `coordinatorlayout`，不引入游戏引擎、网络框架或第三方界面库，安装包体积小、启动快。
-- **Canvas 自绘 UI**：所有页面与动效通过原生 Canvas 和官方绘图接口绘制，统一深蓝近黑（约 `#0B1A2E`）的地下城视觉，风格高度一致。
-- **无网络服务**：`BackendRouter` 是进程内的方法路由，代码中不存在 `HttpURLConnection`、Socket 或 NanoHTTPD 等网络栈；网络安全配置仅放行 `localhost`，当前版本不发起任何真实请求。
-- **零音频资产**：音效全部由 AudioTrack 实时合成，短于 300 毫秒并异步播放，不打包任何音频文件。
+- 原生 Java View 和项目自定义组件负责布局。城堡、怪物、图标和目标环由 Canvas 绘制，半透明卡片叠在静态渐变背景上，静止的首页无需持续重绘。
+- 首页显示后，应用在主线程空闲时准备战斗的静态控件。其他页面首次打开时创建。后台串行队列负责读写学习数据，首页通过一次每日统计查询获取目标、复习和错词数量。对局记录不计入答题数。
+- 开局一次获取角色属性、敌人和首题。松手后立即显示选项反馈，保存成功后按最终伤害更新血条、击杀奖励和局内余额。短动效不阻塞下一题。
+- 战斗切到后台会自动暂停。拼写题根据键盘高度收起次要信息，优先保留题干和输入框。
+- 战斗倒计时以系统单调时钟为准。默认动画速度下，进度条通过平移显示剩余时间。减少动态效果或更改系统动画速度后，进度跟随数字更新。
+- 结算、商店、复习之泉和抽卡共享同一套视觉样式。设置与学习页面支持逐级返回，按返回键可回到之前的标签页。
+- 发音使用设备的文字转语音服务，短音效由 AudioTrack 在本机生成。
 
 ## 8. 测试与验证
 
-- 每次发布同时产出 release 与 debug 双 APK，并用 aapt2 核验 versionCode / versionName 与预期一致。
-- 核心算法（快刷状态机、间隔晋升、伤害乘算等）通过编译期模拟用例覆盖未错过、首现答错、中途答错与持续答错等多条路径。
-- 在模拟器与真机上对三种模式、四种题型、商店 / 祭坛 / 成就 / 统计 / 设置等模块做完整走查与回归；当前发布版本为 **V16.5（versionCode 117）**。
-- 版本号约定：小改动迭代 +0.1，新增完整系统或大改动进位 +1，完整演进记录见 `CHANGELOG.md`。
+在 `android` 目录运行以下命令。设备测试需要连接 Android 模拟器或调试设备，建议用独立模拟器。
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+.\gradlew.bat :app:connectedDebugAndroidTest
+```
+
+- 单元测试覆盖复习到期边界、错词本计数、等级、连续打卡阶段和不同系统语言下的英文词形匹配。
+- 设备测试覆盖模式切换、返回路径、成就卡片、位置预览、考试日期、减少动效、进度条、答题手势、首题、击杀奖励、复习之泉、选卡、购买防重和结算统计。模拟结算在 SQLite 事务内运行，结束时回滚。
+- [交互耗时与复测步骤](docs/mac-ui/performance.md)说明了按下和命中 50 ms、判定与切页 200 ms 的测量范围。计时测试默认跳过，请在单独的测试设备上启用。
+- 当前分支保留 **V16.5（versionCode 117）** 的标识，历史版本见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 9. 隐私与权限
 
@@ -169,8 +167,8 @@ word-chanllenge/
 
 ## 10. 已知边界
 
-1. 纯单机设计，暂无云端同步与多设备进度迁移，卸载或清除应用数据后进度不保留。
-2. 界面为 Canvas 自绘而非系统标准控件，对系统无障碍服务的支持有限。
+1. 没有云端同步。换设备前可导出 JSON 备份，再从新设备的设置中恢复。卸载或清除应用数据会移除本机进度。
+2. 部分游戏画面由 Canvas 绘制，使用屏幕阅读器时可获取的信息有限。
 3. 词库随 APK 内置（约 1.5 MB），当前不支持应用内在线下载额外词书。
 4. 训练形态面向应试的识别、辨析与拼写，暂不包含口语与听力题型。
 5. 仓库根目录保留了早期 Web / Python 原型阶段的 `server/`、`www/` 与 HTML 演示文件，它们**不参与当前原生 Android 构建**，仅作演进留档；以 `android/` 目录为唯一发布真值。
