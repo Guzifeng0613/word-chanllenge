@@ -20,11 +20,11 @@ public class HpBar extends View {
         super(c);
         this.fg = fg;
         this.bg = bg;
-        change.setDuration(220);
+        change.setDuration(150);
         change.setInterpolator(Ui.EASE);
         change.addUpdateListener(a -> {
             float p = a.getAnimatedFraction();
-            ratio = from + (target - from) * p;
+            ratio = hit && target < from ? target : from + (target - from) * p;
             flash = hit ? 1f - p : 0f;
             invalidate();
         });
@@ -48,6 +48,7 @@ public class HpBar extends View {
         }
         hit = withHit;
         from = ratio;
+        flash = hit ? 1f : 0f;
         change.start();
     }
 
@@ -56,8 +57,12 @@ public class HpBar extends View {
     public void setCritical(boolean enabled) { critical = enabled; invalidate(); }
 
     public void flashHit() {
-        if (change.isRunning()) hit = true;
-        else animateToTarget(true);
+        if (change.isStarted()) {
+            hit = true;
+            flash = 1f;
+            ratio = target;
+            invalidate();
+        } else animateToTarget(true);
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -72,10 +77,16 @@ public class HpBar extends View {
         float h = getHeight(), w = getWidth(), radius = h / 2;
         paint.setColor(critical ? 0xFFFFE1E2 : bg);
         canvas.drawRoundRect(0, 0, w, h, radius, radius, paint);
+        if (flash > 0 && from > target) {
+            // 当前生命立即落在真实值，刚刚扣掉的一段单独拖尾。
+            paint.setColor(0xFFFFAD36);
+            paint.setAlpha(Math.round(235 * flash));
+            canvas.drawRoundRect(0, 0, w * (target + (from - target) * flash), h, radius, radius, paint);
+        }
         if (ratio <= 0) return;
         int color = dynamicColor ? ratio <= .30f ? Ui.RED : ratio <= .55f ? Ui.GOLD : Ui.GREEN : fg;
         paint.setColor(color);
-        paint.setAlpha(Math.round(255 - flash * 140));
+        paint.setAlpha(Math.round(255 - flash * 55));
         // 只剩最后一点生命时也要能看见填充。
         float end = Math.max(1f, w * ratio);
         canvas.drawRoundRect(0, 0, end, h, radius, radius, paint);

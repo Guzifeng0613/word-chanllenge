@@ -7,17 +7,24 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Shader;
 import android.view.View;
+import android.view.animation.OvershootInterpolator;
 
 /**
  * 词魔的原生小头像。96 × 96 的本地坐标让战斗页、设置预览使用同一套图案。
  * 渐变仅在更换角色时重建，入场与受击动画移动完整视图。
  */
 public final class MonsterPortrait extends View {
+    private static final OvershootInterpolator RECOIL = new OvershootInterpolator(1.55f);
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private LinearGradient coat;
     private boolean ghost, guard, royal, confuser;
     private int dark;
+    private boolean flash;
+    private final Runnable clearFlash = () -> {
+        flash = false;
+        invalidate();
+    };
 
     public MonsterPortrait(Context context, String id) {
         super(context);
@@ -26,6 +33,7 @@ public final class MonsterPortrait extends View {
     }
 
     public void setMonster(String id) {
+        resetRecoil();
         ghost = "ghost".equals(id);
         guard = "speller".equals(id);
         confuser = "confuser".equals(id);
@@ -52,6 +60,41 @@ public final class MonsterPortrait extends View {
         }
         coat = new LinearGradient(28, 18, 63, 86, light, dark, Shader.TileMode.CLAMP);
         invalidate();
+    }
+
+    /** 在命中帧就产生后坐和闪光。只有头像运动，题卡和选项位置保持不变。 */
+    void strike(boolean strong, boolean defeated) {
+        resetRecoil();
+        if (!isShown() || !Ui.motion(getContext())) return;
+        flash = true;
+        invalidate();
+        postDelayed(clearFlash, strong ? 66 : 48);
+        setScaleX(strong ? 1.18f : 1.11f);
+        setScaleY(strong ? .80f : .88f);
+        setTranslationX(-Ui.dp(getContext(), strong ? 5 : 3));
+        setTranslationY(-Ui.dp(getContext(), strong ? 4 : 2));
+        setRotation(strong ? -15 : -9);
+        animate().scaleX(defeated ? .88f : 1).scaleY(defeated ? .88f : 1)
+                .rotation(defeated ? 8 : 0).alpha(defeated ? .62f : 1f)
+                .translationX(0).translationY(0).setDuration(strong ? 155 : 130)
+                .setInterpolator(RECOIL).start();
+    }
+
+    private void resetRecoil() {
+        removeCallbacks(clearFlash);
+        flash = false;
+        animate().cancel();
+        setTranslationX(0);
+        setTranslationY(0);
+        setRotation(0);
+        setScaleX(1);
+        setScaleY(1);
+        setAlpha(1);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        resetRecoil();
+        super.onDetachedFromWindow();
     }
 
     @Override protected void onDraw(Canvas c) {
@@ -144,6 +187,10 @@ public final class MonsterPortrait extends View {
         }
         ink.setColor(0xAAFFFFFF);
         c.drawRoundRect(43, 73, 53, 76, 1.5f, 1.5f, ink);
+        if (flash) {
+            ink.setColor(0xA8FFFFFF);
+            c.drawPath(path, ink);
+        }
         c.restore();
     }
 }

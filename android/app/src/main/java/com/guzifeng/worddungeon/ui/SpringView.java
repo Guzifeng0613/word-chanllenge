@@ -112,9 +112,9 @@ public class SpringView extends BattleSheet {
         actions.addView(remembered, weight());
         quiz.addView(actions);
         if (index > 0 && Ui.motion(getContext())) {
-            card.setAlpha(.3f);
-            card.setTranslationY(dp(6));
-            card.animate().alpha(1f).translationY(0f).setDuration(170).start();
+            card.setAlpha(.85f);
+            card.setTranslationY(dp(4));
+            card.animate().alpha(1f).translationY(0f).setDuration(115).setInterpolator(Ui.EASE).start();
         }
     }
 

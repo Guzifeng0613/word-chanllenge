@@ -13,6 +13,7 @@ import java.util.List;
 /** 按位置编辑器的中心坐标展示短消息，同时有多条时避让主反馈框。 */
 final class BattleMessage extends LinearLayout {
     private final String anchor;
+    private final boolean main, damage;
     private final TextView heading, detail;
     private final Runnable dismiss = this::fade;
     private final Rect target = new Rect();
@@ -22,21 +23,34 @@ final class BattleMessage extends LinearLayout {
     BattleMessage(Context c, String anchor) {
         super(c);
         this.anchor = anchor;
-        boolean main = Positions.ANCHOR_FEEDBACK.equals(anchor);
+        main = Positions.ANCHOR_FEEDBACK.equals(anchor);
+        damage = Positions.ANCHOR_DMG.equals(anchor);
         gap = Ui.dp(c, 6);
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER);
         setVisibility(GONE);
-        setPadding(Ui.dp(c, 16), Ui.dp(c, main ? 13 : 9), Ui.dp(c, 16), Ui.dp(c, main ? 13 : 9));
+        int padding = Ui.dp(c, damage ? 9 : 16);
+        int vertical = Ui.dp(c, main ? 11 : damage ? 3 : 8);
+        setPadding(padding, vertical, padding, vertical);
         setElevation(Ui.dp(c, main ? 9 : 5));
         setBackground(Ui.card(main ? 20 : 16, 0xFDFFFFFF, 1, Ui.WHITE));
-        heading = Ui.text(c, "", main ? 18 : 14, Ui.TXT, true);
+        heading = Ui.text(c, "", main ? 17 : damage ? 18 : 14, Ui.TXT, true);
         heading.setGravity(Gravity.CENTER);
-        addView(heading);
+        if (main) {
+            LinearLayout status = new LinearLayout(c);
+            status.setGravity(Gravity.CENTER);
+            status.setBaselineAligned(false);
+            status.addView(heading);
+            TextView next = Ui.text(c, "点按继续", 12, Ui.BLUE, true);
+            next.setPadding(Ui.dp(c, 12), 0, 0, 0);
+            next.setOnClickListener(v -> performClick());
+            status.addView(next);
+            addView(status);
+        } else addView(heading);
         detail = Ui.text(c, "", 14, Ui.TXT, false);
         detail.setGravity(Gravity.CENTER);
-        detail.setPadding(0, gap, 0, 0);
-        detail.setLineSpacing(Ui.dp(c, 3), 1f);
+        detail.setPadding(0, Ui.dp(c, 4), 0, 0);
+        detail.setLineSpacing(Ui.dp(c, 2), 1f);
         addView(detail);
         if (main) setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         else setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -60,17 +74,18 @@ final class BattleMessage extends LinearLayout {
         detail.setVisibility(body.isEmpty() ? GONE : VISIBLE);
         setVisibility(VISIBLE);
         if (Ui.motion(getContext())) {
-            setAlpha(0);
+            setAlpha(main || damage ? .94f : .75f);
             setTranslationY(gap);
-            animate().alpha(1f).translationY(0f).setDuration(150)
+            animate().alpha(1f).translationY(damage ? -gap : 0f).setDuration(damage ? 145 : 95)
                     .setInterpolator(Ui.EASE).start();
         }
-        postDelayed(dismiss, duration);
+        // 答题反馈与推进动作一起关闭，暂停或跳过不会留下另一个计时器。
+        if (duration > 0) postDelayed(dismiss, duration);
     }
 
     private void fade() {
         if (Ui.motion(getContext())) {
-            animate().alpha(0f).translationY(-gap).setDuration(130)
+            animate().alpha(0f).translationY(-gap).setDuration(85)
                     .withEndAction(this::hideNow).start();
         } else hideNow();
     }
@@ -96,11 +111,22 @@ final class BattleMessage extends LinearLayout {
         super.onMeasure(MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST), h);
     }
 
-    void place(int width, int height, List<BattleMessage> messages) {
+    void place(int width, int height, List<BattleMessage> messages,
+               int questionTop, int questionBottom, int hitY) {
         if (getVisibility() != VISIBLE) return;
         int w = getMeasuredWidth(), h = getMeasuredHeight();
         int left = Math.max(gap, Math.min(width - w - gap, Math.round(width * x / 100f) - w / 2));
         int top = Math.max(gap, Math.min(height - h - gap, Math.round(height * y / 100f) - h / 2));
+        // 只有默认位置跟随题目和敌人。手动指定的位置始终使用已保存的中心坐标。
+        if (y == Positions.defaultY(anchor)) {
+            if (damage && hitY > 0) top = Math.max(gap, Math.min(height - h - gap, hitY - h / 2));
+            if (main && questionTop > 0) {
+                top = Math.max(gap, Math.min(top, questionTop - h - gap));
+                if (top < hitY + 4 * gap && questionBottom + h + 2 * gap <= height) {
+                    top = questionBottom + gap;
+                }
+            }
+        }
         target.set(left, top, left + w, top + h);
         int upper = top, lower = top;
         // 用户的锚点顺序不固定。向上或向下移动后，再检查是否碰到了较早放置的消息。

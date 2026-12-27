@@ -52,10 +52,10 @@ abstract class BattleSheet extends FrameLayout {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         if (Ui.motion(getContext())) {
-            panel.setAlpha(0f);
-            panel.setTranslationY(dp(14));
+            panel.setAlpha(.84f);
+            panel.setTranslationY(dp(7));
             panel.animate().alpha(1f).translationY(0).setInterpolator(Ui.EASE)
-                    .setDuration(240).start();
+                    .setDuration(130).start();
         }
     }
 
