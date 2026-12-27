@@ -10,7 +10,9 @@ import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -41,6 +43,10 @@ public class HomeView extends LinearLayout {
     private static final int REVIEW_HEAVY_THRESHOLD = 60;
 
     private final MainActivity act;
+    private final ScrollView scroll;
+    private final SearchSwipe pull;
+    private TextView profileLabel;
+    private View profileGap;
     private final LinearLayout body, overview, actions;
     private final TextView[] quickTabs = new TextView[QUICK_LABELS.length];
     private final TextView[] goalValues = new TextView[RING_COLORS.length];
@@ -65,7 +71,8 @@ public class HomeView extends LinearLayout {
         super(c);
         act = (MainActivity) c;
         setOrientation(VERTICAL);
-        ScrollView scroll = new ScrollView(c);
+        pull = new SearchSwipe(c, true, super::dispatchTouchEvent, act::openSearch);
+        scroll = new ScrollView(c);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         addView(scroll, new LayoutParams(-1, -1));
@@ -83,6 +90,32 @@ public class HomeView extends LinearLayout {
         buildDock();
         ready = act.backendReady();
         updateMode();
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        boolean eligible = false;
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && !scroll.canScrollVertically(-1)) {
+            float x = event.getX() - body.getLeft();
+            float y = event.getY() - body.getTop() + scroll.getScrollY();
+            // 顶栏上的按钮和标题均可下拉。下方只在留白处响应，保留模式、开始等操作。
+            boolean top = x >= overview.getLeft() && x < overview.getRight()
+                    && y < overview.getTop() + header.getBottom() + dp(12);
+            eligible = top || !overAction(body, x, y);
+        }
+        return pull.dispatch(event, eligible);
+    }
+
+    private static boolean overAction(View v, float x, float y) {
+        if (v.isClickable()) return true;
+        if (!(v instanceof ViewGroup)) return false;
+        ViewGroup group = (ViewGroup) v;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getVisibility() == VISIBLE && x >= child.getLeft() && x < child.getRight()
+                    && y >= child.getTop() && y < child.getBottom()
+                    && overAction(child, x - child.getLeft(), y - child.getTop())) return true;
+        }
+        return false;
     }
 
     /** 适配窄屏、横屏和分屏。紧凑高度优先压缩插画，字体放大时整页仍可滚动。 */
@@ -113,7 +146,13 @@ public class HomeView extends LinearLayout {
             right.topMargin = split ? 0 : gap;
             actions.setLayoutParams(right);
             header.setPadding(dp(3), 0, dp(3), gap / 2);
-            appTitle.setTextSize(panel < dp(265) ? 21 : 26);
+            float scale = getResources().getConfiguration().fontScale;
+            boolean compactProfile = panel < dp(104 + 178 * scale);
+            profileLabel.setVisibility(compactProfile ? GONE : VISIBLE);
+            profileGap.setVisibility(compactProfile ? GONE : VISIBLE);
+            float reserved = compactProfile ? dp(116) : dp(116 + 57 * scale);
+            float fit = (panel - reserved) / (5.1f * getResources().getDisplayMetrics().density * scale);
+            appTitle.setTextSize(Math.max(17, Math.min(26, fit)));
             scene.setMinimumHeight(art);
             int skyInset = dp(8 - compact * 5);
             scene.setPadding(0, skyInset, 0, skyInset);
@@ -142,14 +181,28 @@ public class HomeView extends LinearLayout {
         header = row();
         appTitle = text("单词地下城", 26, Ui.TXT, true);
         appTitle.setGravity(Gravity.CENTER_VERTICAL);
+        appTitle.setSingleLine();
+        appTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         header.addView(appTitle, share());
+        ImageView search = Ui.icon(act, "search", 21, Ui.CYAN);
+        search.setScaleType(ImageView.ScaleType.CENTER);
+        search.setBackground(Ui.glass(22));
+        search.setContentDescription("搜索单词");
+        search.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        Ui.navigationButton(search);
+        search.setOnClickListener(v -> act.openSearch());
+        header.addView(search, dp(44), dp(44));
+        header.addView(spacer(8));
         LinearLayout more = row();
         more.setMinimumHeight(dp(44));
         more.setBackground(Ui.glass(22));
         more.setPadding(dp(11), 0, dp(10), 0);
         more.addView(Ui.icon(act, "user", 17, Ui.CYAN));
-        more.addView(spacer(5));
-        more.addView(text("我的进度", 13, Ui.TXT, true));
+        profileGap = spacer(5);
+        more.addView(profileGap);
+        profileLabel = text("我的进度", 13, Ui.TXT, true);
+        more.addView(profileLabel);
+        more.setContentDescription("我的进度");
         more.addView(spacer(3));
         profileArrow = Ui.icon(act, "chevron", 14, Ui.MUT);
         profileArrow.setRotation(90);
