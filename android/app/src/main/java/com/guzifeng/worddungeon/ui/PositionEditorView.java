@@ -1,5 +1,6 @@
 package com.guzifeng.worddungeon.ui;
 
+import android.animation.ObjectAnimator;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -29,6 +30,7 @@ public class PositionEditorView extends LibraryPage {
     private int sceneIndex, anchorIndex;
     private int x, y;
     private boolean wide;
+    private ObjectAnimator autoScroll;
 
     public PositionEditorView(Context c) {
         super(c, "提示框位置");
@@ -104,7 +106,17 @@ public class PositionEditorView extends LibraryPage {
     }
 
     private HorizontalScrollView anchorRow() {
-        HorizontalScrollView strip = new HorizontalScrollView(act);
+        HorizontalScrollView strip = new HorizontalScrollView(act) {
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN && autoScroll != null) autoScroll.cancel();
+                return super.dispatchTouchEvent(event);
+            }
+
+            @Override protected void onDetachedFromWindow() {
+                if (autoScroll != null) autoScroll.cancel();
+                super.onDetachedFromWindow();
+            }
+        };
         strip.setHorizontalScrollBarEnabled(false);
         strip.setHorizontalFadingEdgeEnabled(true);
         strip.setFadingEdgeLength(dp(15));
@@ -119,9 +131,16 @@ public class PositionEditorView extends LibraryPage {
             button.setOnClickListener(v -> {
                 anchorIndex = index;
                 refreshPosition();
-                int to = button.getLeft() - (strip.getWidth() - button.getWidth()) / 2;
-                if (Ui.motion(act)) strip.smoothScrollTo(to, 0);
-                else strip.scrollTo(to, 0);
+                int desired = button.getLeft() - (strip.getWidth() - button.getWidth()) / 2;
+                int to = Math.max(0, Math.min(desired, choices.getWidth() - strip.getWidth()));
+                if (autoScroll != null) autoScroll.cancel();
+                if (to == strip.getScrollX()) return;
+                if (Ui.motion(act)) {
+                    autoScroll = ObjectAnimator.ofInt(strip, "scrollX", to);
+                    autoScroll.setDuration(145);
+                    autoScroll.setInterpolator(Ui.EASE);
+                    autoScroll.start();
+                } else strip.scrollTo(to, 0);
             });
             anchors[i] = button;
             if (i > 0) choices.addView(gap(6));
@@ -167,6 +186,7 @@ public class PositionEditorView extends LibraryPage {
         for (int i = 0; i < anchors.length; i++) {
             boolean active = anchorIndex == i;
             TextView button = anchors[i];
+            if (button.getBackground() != null && button.isSelected() == active) continue;
             button.setSelected(active);
             button.setBackground(Ui.card(14, active ? Ui.BLUE : Ui.CARD, 0, 0));
             button.setTextColor(active ? Ui.WHITE : Ui.TXT);
@@ -177,10 +197,12 @@ public class PositionEditorView extends LibraryPage {
     }
 
     private void move(int newX, int newY) {
-        x = Math.max(0, Math.min(100, newX));
-        y = Math.max(0, Math.min(100, newY));
-        xValue.setText(x + "%");
-        yValue.setText(y + "%");
+        int nx = Math.max(0, Math.min(100, newX));
+        int ny = Math.max(0, Math.min(100, newY));
+        if (nx != x || xValue.length() == 0) xValue.setText(nx + "%");
+        if (ny != y || yValue.length() == 0) yValue.setText(ny + "%");
+        x = nx;
+        y = ny;
         preview.invalidate();
     }
 
@@ -188,7 +210,8 @@ public class PositionEditorView extends LibraryPage {
 
     /** 拖动与点击都相对缩放后的页面区域定位，两侧留白不计入坐标。 */
     private final class Preview extends FrameLayout {
-        private final LinearLayout sample;
+        private final LinearLayout[] samples = new LinearLayout[Positions.SCENES.length];
+        private LinearLayout sample;
         private final RectF area = new RectF(), tag = new RectF();
         private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final DashPathEffect dashes = new DashPathEffect(new float[]{dp(3), dp(4)}, 0f);
@@ -201,14 +224,6 @@ public class PositionEditorView extends LibraryPage {
             setClipToOutline(true);
             setClickable(true);
             radius = dp(8);
-            sample = column();
-            sample.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            sample.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
-            sample.setBackgroundColor(Ui.BG1);
-            sample.setPivotX(0);
-            sample.setPivotY(0);
-            sample.setAlpha(.86f);
-            addView(sample);
             changeScene();
             ink.setTextAlign(Paint.Align.CENTER);
             ink.setTextSize(dp(12.5f));
@@ -216,17 +231,27 @@ public class PositionEditorView extends LibraryPage {
         }
 
         void changeScene() {
-            sample.removeAllViews();
-            sample.setPadding(dp(16), dp(6), dp(16), dp(10));
-            if (Positions.SCENE_REVIEW.equals(scene())) mockReview(sample);
-            else mockBattle(sample, Positions.SCENE_QUICK.equals(scene()));
-            requestLayout();
+            if (sample != null) removeView(sample);
+            sample = samples[sceneIndex];
+            if (sample == null) {
+                sample = samples[sceneIndex] = column();
+                sample.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                sample.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+                sample.setBackgroundColor(Ui.BG1);
+                sample.setPivotX(0);
+                sample.setPivotY(0);
+                sample.setPadding(dp(16), dp(6), dp(16), dp(10));
+                if (Positions.SCENE_REVIEW.equals(scene())) mockReview(sample);
+                else mockBattle(sample, Positions.SCENE_QUICK.equals(scene()));
+            }
+            addView(sample);
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int w = MeasureSpec.getSize(widthSpec), h = MeasureSpec.getSize(heightSpec);
             setMeasuredDimension(w, h);
             int base = dp(360);
+            if (!sample.isLayoutRequested() && sample.getMeasuredWidth() == base && sample.getMeasuredHeight() > 0) return;
             int baseH = dp(688);
             sample.measure(MeasureSpec.makeMeasureSpec(base, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
@@ -358,20 +383,6 @@ public class PositionEditorView extends LibraryPage {
         }
         sample.addView(new View(act), new LayoutParams(-1, 0, .8f));
 
-        LinearLayout combo = row();
-        combo.setPadding(dp(6), dp(11), dp(6), dp(11));
-        combo.addView(Ui.icon(act, "bolt", 18, Ui.BLUE));
-        combo.addView(gap(4));
-        combo.addView(text("连击", 13, Ui.MUT, true));
-        combo.addView(gap(6));
-        combo.addView(text("2", 20, Ui.BLUE, true));
-        combo.addView(gap(10));
-        combo.addView(pips(true));
-        TextView tip = text("连续答对 5 题进入心流", 12, Ui.MUT, false);
-        tip.setGravity(Gravity.END);
-        combo.addView(tip, stretch());
-        sample.addView(combo);
-
         LinearLayout question = column();
         question.setPadding(dp(16), dp(14), dp(16), dp(16));
         question.setBackground(Ui.glass(24));
@@ -382,7 +393,7 @@ public class PositionEditorView extends LibraryPage {
         time.addView(text("4.2 秒", 14, Ui.BLUE, true));
         question.addView(time);
         question.addView(gap(8));
-        question.addView(centered("alarm", 32, Ui.TXT));
+        question.addView(centered("alarm", 42, Ui.TXT));
         question.addView(gap(7));
         question.addView(centered("选择正确的中文释义", 13, Ui.MUT));
         question.addView(gap(14));
@@ -409,6 +420,15 @@ public class PositionEditorView extends LibraryPage {
             answer.addView(text(options[i], quick ? 16 : 15, Ui.TXT, false), stretch());
             line.addView(answer, stretch());
         }
+        LinearLayout combo = row();
+        combo.setGravity(Gravity.CENTER);
+        combo.setPadding(dp(4), dp(12), dp(4), dp(6));
+        combo.addView(Ui.icon(act, "bolt", 15, Ui.BLUE));
+        combo.addView(gap(4));
+        combo.addView(text("连击 2", 12, Ui.MUT, true));
+        combo.addView(gap(8));
+        combo.addView(pips(true));
+        sample.addView(combo);
         sample.addView(new View(act), fill());
         if (!quick) {
             sample.addView(gap(10));
@@ -429,46 +449,24 @@ public class PositionEditorView extends LibraryPage {
     }
 
     private void mockEnemy(LinearLayout sample) {
-        LinearLayout enemy = column();
-        enemy.setBackground(Ui.glass(23));
-        enemy.setPadding(dp(14), dp(12), dp(14), dp(9));
-        LinearLayout status = row();
-        status.addView(new MonsterPortrait(act, "confuser"), lp(dp(66), dp(66)));
-        status.addView(gap(10));
+        LinearLayout enemy = row();
+        enemy.setBackground(Ui.glass(20));
+        enemy.setPadding(dp(12), dp(11), dp(12), dp(11));
+        enemy.addView(new MonsterPortrait(act, "confuser"), lp(dp(44), dp(44)));
+        enemy.addView(gap(10));
         LinearLayout detail = column();
         LinearLayout name = row();
-        name.addView(text("易混词妖", 18, Ui.TXT, true), stretch());
-        TextView statusTag = text("普通战", 12, Ui.CYAN, true);
-        statusTag.setBackground(Ui.pill(Ui.CARD2, 0));
-        statusTag.setPadding(dp(8), dp(3), dp(8), dp(3));
-        name.addView(statusTag);
+        name.addView(text("易混词妖", 15, Ui.TXT, true), stretch());
+        name.addView(text("27 / 36", 12, Ui.MUT, true));
         detail.addView(name);
-        detail.addView(gap(3));
-        detail.addView(text("答错或超时扣 8 点生命", 12, Ui.MUT, false));
-        detail.addView(gap(4));
-        LinearLayout health = row();
-        health.addView(Ui.bar(act, .75f, Ui.RED, Ui.RED, 6)[0], new LayoutParams(0, dp(6), 1f));
-        health.addView(gap(9));
-        health.addView(text("27 / 36", 12, Ui.TXT, true));
-        detail.addView(health);
-        status.addView(detail, stretch());
-        enemy.addView(status);
-        enemy.addView(gap(10));
-        divider(enemy);
-        enemy.addView(gap(7));
-        LinearLayout objective = row();
-        objective.addView(Ui.icon(act, "target", 18, Ui.BLUE));
-        objective.addView(gap(8));
-        LinearLayout request = column();
-        request.addView(text("本局连击达到 4", 13, Ui.TXT, true));
-        request.addView(text("进行中", 12, Ui.MUT, false));
-        objective.addView(request, stretch());
-        TextView sacrifice = centerText("献祭 40 词魂\n造成 45 伤害", 12, Ui.MUT, true);
-        sacrifice.setBackground(Ui.card(12, Ui.BG_PILL, 0, 0));
-        sacrifice.setPadding(dp(9), dp(4), dp(9), dp(4));
-        sacrifice.setMinimumHeight(dp(44));
-        objective.addView(sacrifice);
-        enemy.addView(objective);
+        detail.addView(gap(7));
+        detail.addView(Ui.bar(act, .75f, Ui.RED, Ui.RED, 6)[0]);
+        enemy.addView(detail, stretch());
+        enemy.addView(gap(14));
+        enemy.addView(text("详情", 13, Ui.BLUE, true));
+        View more = Ui.icon(act, "chevron", 16, Ui.BLUE);
+        more.setRotation(90);
+        enemy.addView(more);
         sample.addView(enemy);
     }
 

@@ -5,8 +5,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
-import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -63,7 +61,9 @@ final class SegmentStrip extends LinearLayout {
         setIndex(index, false);
     }
 
-    void setCaption(int i, String caption) { details[i].setText(caption); }
+    void setCaption(int i, String caption) {
+        if (!caption.contentEquals(details[i].getText())) details[i].setText(caption);
+    }
 
     void setIndex(int index, boolean animate) {
         if (index == selected) return;
@@ -77,8 +77,8 @@ final class SegmentStrip extends LinearLayout {
         }
         if (animate && index >= 0 && isLaidOut() && Ui.motion(getContext())) {
             glide = ValueAnimator.ofFloat(position, index);
-            glide.setDuration(205);
-            glide.setInterpolator(new DecelerateInterpolator(1.8f));
+            glide.setDuration(145);
+            glide.setInterpolator(Ui.EASE);
             glide.addUpdateListener(a -> {
                 position = (float) a.getAnimatedValue();
                 invalidate();

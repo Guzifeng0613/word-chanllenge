@@ -28,10 +28,9 @@ import java.util.List;
 public class WrongbookView extends LibraryPage {
     private static final String[] GRADES = {"", "生疏", "易错", "顽固"};
     private static final int[] COLORS = {Ui.MUT, Ui.BLUE, Ui.ORANGE, Ui.RED};
-    private final int[] counts = new int[4];
     private final TextView counter;
     private final LinearLayout body;
-    private List<JSONObject> words = Collections.emptyList();
+    private List<Entry> words = Collections.emptyList();
     private int index, remembered;
     private boolean reviewing, saving;
 
@@ -41,6 +40,18 @@ public class WrongbookView extends LibraryPage {
         header.addView(counter);
         body = column();
         addView(body, fill());
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (act.screen() != MainActivity.Screen.WRONGBOOK) {
+            // 主页面保留页面实例。离开时释放本轮数据和列表，避免几百条释义随战斗常驻。
+            body.removeAllViews();
+            current = null;
+            meter = null;
+            reviewed = null;
+            words = Collections.emptyList();
+        }
     }
 
     public void refresh() {
@@ -54,24 +65,16 @@ public class WrongbookView extends LibraryPage {
         TextView loading = text("正在整理错词…", 14, Ui.MUT, false);
         loading.setGravity(Gravity.CENTER);
         body.addView(loading, fill());
+        String book = act.book;
         load(() -> {
+            // SrsEngine 已按组别及错次降序排好。计数、释义与标签在数据队列中只处理一次。
             JSONArray entries = act.router().dispatch("/wrongbook", "GET", null).getJSONArray("words");
-            List<JSONObject> result = new ArrayList<>(entries.length());
-            for (int i = 0; i < entries.length(); i++) {
-                JSONObject entry = entries.optJSONObject(i);
-                if (entry != null) result.add(entry);
-            }
-            // 复习次序始终为顽固、易错、生疏，同组内按错误次数从高到低。
-            Collections.sort(result, (a, b) -> {
-                int group = Integer.compare(grade(b), grade(a));
-                return group != 0 ? group : Integer.compare(b.optInt("wrong_count"), a.optInt("wrong_count"));
-            });
-            return result;
-        }, result -> {
-            words = result;
+            return new Batch(entries, book);
+        }, batch -> {
+            words = batch.words;
             body.removeAllViews();
             if (words.isEmpty()) empty();
-            else list();
+            else list(batch.counts);
         }, this::failed);
     }
 
@@ -112,11 +115,52 @@ public class WrongbookView extends LibraryPage {
         body.addView(scroll(intro), fill());
     }
 
-    private static int grade(JSONObject word) {
-        return Math.max(1, Math.min(3, word.optInt("grade", 1)));
+    private static final class Batch {
+        final int[] counts = new int[4];
+        final List<Entry> words;
+
+        Batch(JSONArray entries, String book) {
+            words = new ArrayList<>(entries.length());
+            WordBank cs = "cs".equals(book) ? WordBank.get() : null;
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject item = entries.optJSONObject(i);
+                if (item == null) continue;
+                Entry word = new Entry(item, cs);
+                words.add(word);
+                counts[word.grade]++;
+            }
+        }
     }
 
-    private void list() {
+    private static final class Entry {
+        final int grade, errors;
+        final String word, meaning, badge, sources;
+
+        Entry(JSONObject row, WordBank cs) {
+            grade = Math.max(1, Math.min(3, row.optInt("grade", 1)));
+            errors = row.optInt("wrong_count");
+            word = row.optString("word");
+            badge = errors == 0 ? "学习中" : "错 " + errors + " 次";
+            WordEntry entry = cs == null ? null : cs.entry(word);
+            String translated = entry == null ? row.optString("mean") : entry.effM("cs");
+            if (translated == null || translated.isEmpty()) translated = "暂无释义";
+            String pos = row.optString("pos").trim();
+            meaning = pos.isEmpty() ? translated : pos + "  " + translated;
+            JSONArray tags = row.optJSONArray("wrong_by");
+            if (tags == null || tags.length() == 0) {
+                sources = "";
+            } else {
+                StringBuilder text = new StringBuilder();
+                for (int i = 0; i < tags.length(); i++) {
+                    if (i > 0) text.append("  ·  ");
+                    text.append(label(tags.optString(i)));
+                }
+                sources = text.toString();
+            }
+        }
+    }
+
+    private void list(int[] counts) {
         counter.setText(words.size() + " 词");
         final ListView list = new ListView(act);
         list.setDivider(null);
@@ -125,8 +169,6 @@ public class WrongbookView extends LibraryPage {
         list.setClipToPadding(false);
         list.setPadding(0, 0, 0, dp(6));
 
-        java.util.Arrays.fill(counts, 0);
-        for (JSONObject word : words) counts[grade(word)]++;
         LinearLayout overview = row();
         overview.setBackground(Ui.glass(18));
         overview.setPadding(dp(6), dp(9), dp(6), dp(9));
@@ -143,7 +185,7 @@ public class WrongbookView extends LibraryPage {
                 Ui.pressable(group);
                 group.setOnClickListener(v -> {
                     if (Ui.motion(act) && Math.abs(first - list.getFirstVisiblePosition()) < 20) {
-                        list.smoothScrollToPositionFromTop(first, 0, 250);
+                        list.smoothScrollToPositionFromTop(first, 0, 145);
                     } else list.setSelection(first);
                 });
             }
@@ -154,7 +196,7 @@ public class WrongbookView extends LibraryPage {
         body.addView(overview);
         body.addView(gap(4));
 
-        list.setAdapter(new WordAdapter());
+        list.setAdapter(new WordAdapter(counts));
         body.addView(list, fill());
         body.addView(gap(8));
         body.addView(action("开始复习 · 顽固词优先", true, () -> {
@@ -167,12 +209,20 @@ public class WrongbookView extends LibraryPage {
 
     /** 仅为可见词条创建视图。错题来源作为可换行的文本，避免标签超出窄屏。 */
     private final class WordAdapter extends BaseAdapter {
+        private final String[] headings = new String[4];
+
+        WordAdapter(int[] counts) {
+            for (int i = 1; i <= 3; i++) headings[i] = GRADES[i] + "  ·  " + counts[i] + " 词";
+        }
+
         @Override public int getCount() { return words.size(); }
-        @Override public JSONObject getItem(int position) { return words.get(position); }
+        @Override public Entry getItem(int position) { return words.get(position); }
         @Override public long getItemId(int position) { return position; }
         @Override public View getView(int position, View recycled, ViewGroup parent) {
             WordRow item = recycled instanceof WordRow ? (WordRow) recycled : new WordRow();
-            item.bind(getItem(position), position);
+            Entry data = getItem(position);
+            boolean first = position == 0 || getItem(position - 1).grade != data.grade;
+            item.bind(data, first ? headings[data.grade] : null);
             return item;
         }
     }
@@ -180,7 +230,7 @@ public class WrongbookView extends LibraryPage {
     private final class WordRow extends LinearLayout {
         private final TextView heading, word, errors, definition, sources;
         private final LinearLayout entry;
-        private JSONObject data;
+        private Entry data;
         WordRow() {
             super(act);
             setOrientation(VERTICAL);
@@ -206,33 +256,29 @@ public class WrongbookView extends LibraryPage {
             sources.setPadding(0, dp(6), 0, 0);
             entry.addView(sources);
             Ui.pressable(entry);
-            entry.setOnClickListener(v -> showDefinition(data));
+            entry.setOnClickListener(v -> ResultView.showWordDialog(act, data.word, data.meaning));
             addView(gap(7));
             addView(entry);
         }
 
-        void bind(JSONObject row, int position) {
-            data = row;
-            int group = grade(row);
-            boolean first = position == 0 || grade(words.get(position - 1)) != group;
-            heading.setVisibility(first ? VISIBLE : GONE);
-            if (first) heading.setText(GRADES[group] + "  ·  " + counts[group] + " 词");
-            word.setText(row.optString("word"));
-            int n = row.optInt("wrong_count");
-            errors.setText(n == 0 ? "学习中" : "错 " + n + " 次");
-            errors.setTextColor(COLORS[group]);
-            definition.setText(meaning(row));
-            JSONArray tags = row.optJSONArray("wrong_by");
-            boolean hasTags = tags != null && tags.length() > 0;
-            sources.setVisibility(hasTags ? VISIBLE : GONE);
-            if (hasTags) {
-                StringBuilder text = new StringBuilder();
-                for (int i = 0; i < tags.length(); i++) {
-                    if (i > 0) text.append("  ·  ");
-                    text.append(label(tags.optString(i)));
-                }
-                sources.setText(text);
+        void bind(Entry row, String title) {
+            if (data == row) return;
+            if (data != null) {
+                // 快速滑动复用时，旧词条尚未结束的按压动画不能带到新词条。
+                entry.animate().cancel();
+                entry.setScaleX(1f);
+                entry.setScaleY(1f);
+                entry.setAlpha(1f);
             }
+            data = row;
+            heading.setVisibility(title == null ? GONE : VISIBLE);
+            if (title != null) heading.setText(title);
+            word.setText(row.word);
+            errors.setText(row.badge);
+            errors.setTextColor(COLORS[row.grade]);
+            definition.setText(row.meaning);
+            sources.setVisibility(row.sources.isEmpty() ? GONE : VISIBLE);
+            if (!row.sources.isEmpty()) sources.setText(row.sources);
         }
     }
 
@@ -242,20 +288,8 @@ public class WrongbookView extends LibraryPage {
                 .replace("cn2en:", "选词 ×").replace("spell:", "拼写 ×");
     }
 
-    private String meaning(JSONObject row) {
-        WordEntry entry = WordBank.get().entry(row.optString("word"));
-        String value = entry == null ? row.optString("mean") : entry.effM(act.book);
-        if (value == null || value.isEmpty()) value = "暂无释义";
-        String pos = row.optString("pos").trim();
-        return pos.isEmpty() ? value : pos + "  " + value;
-    }
-
-    private void showDefinition(JSONObject row) {
-        ResultView.showWordDialog(act, row.optString("word"), meaning(row));
-    }
-
     private ReviewCard current;
-    private LinearLayout meter;
+    private View meter;
     private TextView reviewed;
 
     private void review() {
@@ -277,9 +311,10 @@ public class WrongbookView extends LibraryPage {
         }
         if (index == 0) {
             body.removeAllViews();
-            meter = column();
+            View[] track = Ui.bar(act, 0, Ui.BLUE, Ui.CYAN, 5);
+            meter = track[1];
             body.addView(gap(10));
-            body.addView(meter);
+            body.addView(track[0]);
             LinearLayout study = column();
             study.setGravity(Gravity.CENTER);
             current = new ReviewCard(act);
@@ -292,11 +327,10 @@ public class WrongbookView extends LibraryPage {
             study.addView(reviewed);
             body.addView(scroll(study), fill());
         }
-        JSONObject entry = words.get(index);
+        Entry entry = words.get(index);
         counter.setText((index + 1) + " / " + words.size());
-        meter.removeAllViews();
-        meter.addView(Ui.bar(act, (index + 1f) / words.size(), Ui.BLUE, Ui.CYAN, 5)[0]);
-        current.bind(entry.optString("word"), meaning(entry), entry.optInt("wrong_count"));
+        setFraction(meter, (index + 1f) / words.size());
+        current.bind(entry.word, entry.meaning, entry.errors);
         reviewed.setText("已记住 " + remembered + " 词  ·  本轮剩余 " + (words.size() - index) + " 词");
         reveal(current);
     }
@@ -305,10 +339,11 @@ public class WrongbookView extends LibraryPage {
         if (saving || !reviewing || index >= words.size()) return;
         saving = true;
         current.setActionsEnabled(false);
-        String word = words.get(index).optString("word");
+        String word = words.get(index).word;
         if (success) Ui.vibrate(act, 22);
         else Ui.vibrate(act, new long[]{0, 30, 20, 40});
-        load(() -> act.router().dispatch("/wrongbook/review", "POST",
+        // 不另设反馈停留时间。写入完成即可操作下一张，入场动画不拦截触摸。
+        write(() -> act.router().dispatch("/wrongbook/review", "POST",
                 new JSONObject().put("word", word).put("remembered", success)), result -> {
             saving = false;
             if (success) remembered++;
@@ -349,8 +384,6 @@ public class WrongbookView extends LibraryPage {
             remember = Ui.button(c, "记住了", Ui.BLUE, Ui.WHITE, false);
             again.setMinHeight(Ui.dp(c, 48));
             remember.setMinHeight(Ui.dp(c, 48));
-            Ui.pressable(again);
-            Ui.pressable(remember);
             actions.addView(again, stretch());
             actions.addView(Ui.spacer(c, 10));
             actions.addView(remember, stretch());

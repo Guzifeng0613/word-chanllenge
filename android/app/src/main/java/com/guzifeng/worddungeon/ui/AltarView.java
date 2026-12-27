@@ -92,7 +92,7 @@ public class AltarView extends LibraryPage {
             return;
         }
         pending = true;
-        load(() -> act.router().dispatch("/altar/upgrade", "POST", new JSONObject().put("id", perk.id)), result -> {
+        write(() -> act.router().dispatch("/altar/upgrade", "POST", new JSONObject().put("id", perk.id)), result -> {
             if (result.optBoolean("ok")) {
                 render(result, perk.id);
                 perk.announceForAccessibility(perk.name + "已升至 " + result.optInt("level") + " 级");
@@ -109,6 +109,8 @@ public class AltarView extends LibraryPage {
 
     private final class Perk extends LinearLayout {
         final String id, name, effect;
+        private int currentLevel = -1;
+        private boolean canAfford;
         final int color;
         final TextView value, buy, rank;
         final View[] levels;
@@ -157,12 +159,17 @@ public class AltarView extends LibraryPage {
         void showLevel(int level) {
             cost = CardCatalog.altarCost(id, level);
             boolean maxed = cost < 0, afford = !maxed && essence >= cost;
-            rank.setText(level + " / " + levels.length);
-            for (int i = 0; i < levels.length; i++) {
-                levels[i].setBackground(Ui.card(3, i < level ? color : Ui.LINE, 0, 0));
+            if (currentLevel == level && canAfford == afford) return;
+            canAfford = afford;
+            if (currentLevel != level) {
+                rank.setText(level + " / " + levels.length);
+                currentLevel = level;
+                for (int i = 0; i < levels.length; i++) {
+                    levels[i].setBackground(Ui.card(3, i < level ? color : Ui.LINE, 0, 0));
+                }
+                String next = maxed ? "" : " → " + bonus(level + 1);
+                value.setText(effect + " " + bonus(level) + next);
             }
-            String next = maxed ? "" : " → " + bonus(level + 1);
-            value.setText(effect + " " + bonus(level) + next);
             buy.setEnabled(!maxed);
             buy.setText(maxed ? "已满级" : cost + " 精华");
             buy.setTextColor(afford ? Ui.WHITE : maxed ? Ui.GREEN : Ui.MUT);

@@ -21,6 +21,7 @@ import com.guzifeng.worddungeon.store.ProgressStore.RunRow;
 import com.guzifeng.worddungeon.store.ProgressStore.RunSeries;
 
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +30,7 @@ import java.util.Locale;
 public class StatsView extends LibraryPage {
     private static final String[] MODES = {"远征", "无尽", "快刷"};
     private static final int[] TINTS = {Ui.BLUE, Ui.GREEN, Ui.ORANGE};
+    private final RunSeries[] periods = new RunSeries[3];
     private final TextView[] totals = new TextView[6];
     private final TextView[] breakdown = new TextView[3];
     private final TextView error, answerCaption, runCaption;
@@ -142,6 +144,7 @@ public class StatsView extends LibraryPage {
     }
 
     public void refresh() {
+        Arrays.fill(periods, null);
         overviewLoaded = false;
         fetch();
     }
@@ -151,6 +154,11 @@ public class StatsView extends LibraryPage {
         int range = period;
         boolean full = !overviewLoaded;
         int goal = act.getSharedPreferences("wd_ui", Context.MODE_PRIVATE).getInt("daily_q", 40);
+        // 同一次回顾中只有三个时间范围。来回切换已看过的图表无需再次访问数据库。
+        if (periods[range] != null) {
+            showCharts(periods[range], range, goal, true);
+            return;
+        }
         load(() -> {
             ProgressStore store = ProgressStore.get(act);
             Snapshot data = new Snapshot();
@@ -162,18 +170,25 @@ public class StatsView extends LibraryPage {
             }
             return data;
         }, data -> {
+            periods[range] = data.series;
             if (full) {
                 overview(data.totals, data.shares);
                 recent(data.recent);
                 overviewLoaded = true;
             }
-            answers.update(data.series, range, goal);
-            victories.update(data.series, range, goal);
-            if (!full) {
-                reveal(answers);
-                reveal(victories);
-            }
-        }, () -> error.setVisibility(VISIBLE));
+            if (range == period) showCharts(data.series, range, goal, !full);
+        }, () -> {
+            if (range == period) error.setVisibility(VISIBLE);
+        });
+    }
+
+    private void showCharts(RunSeries series, int range, int goal, boolean animate) {
+        answers.update(series, range, goal);
+        victories.update(series, range, goal);
+        if (animate) {
+            reveal(answers);
+            reveal(victories);
+        }
     }
 
     private static final class Snapshot {
@@ -234,7 +249,7 @@ public class StatsView extends LibraryPage {
         }
     }
 
-    private static String number(int n) { return String.format(Locale.US, "%,d", n); }
+    private static String number(int n) { return n < 1000 ? String.valueOf(n) : String.format(Locale.US, "%,d", n); }
     private static String accuracy(int right, int total) {
         return total > 0 ? Math.round(right * 100f / total) + "%" : "—";
     }
