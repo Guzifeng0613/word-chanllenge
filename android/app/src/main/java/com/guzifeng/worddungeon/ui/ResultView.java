@@ -36,7 +36,7 @@ public class ResultView extends FrameLayout {
     private final MainActivity act;
     private final LinearLayout shell;
     private final ScrollView scroll;
-    private final TextView again;
+    private final TextView home, again;
     private static final PathInterpolator POP = new PathInterpolator(.17f, .93f, .29f, 1.35f);
     private ImageView badge, rewardsArrow, gift;
     private GoalDial gauge;
@@ -73,7 +73,7 @@ public class ResultView extends FrameLayout {
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout controls = row();
         controls.setPadding(0, dp(8), 0, dp(14));
-        TextView home = Ui.button(c, "返回主页", Ui.CARD, Ui.CYAN, true);
+        home = Ui.button(c, "返回主页", Ui.CARD, Ui.CYAN, true);
         Ui.navigationButton(home);
         home.setOnClickListener(v -> act.show(MainActivity.Screen.HOME));
         controls.addView(home, share());
@@ -606,6 +606,8 @@ public class ResultView extends FrameLayout {
 
     private static void resetPose(View v) {
         v.animate().cancel();
+        v.setPressed(false);
+        v.setAlpha(1);
         v.setScaleX(1);
         v.setScaleY(1);
         v.setRotation(0);
@@ -633,6 +635,9 @@ public class ResultView extends FrameLayout {
             titleFlash = null;
         }
         resetPose(badge);
+        resetPose(home);
+        resetPose(again);
+        resetPose((View) rewardsArrow.getParent());
         cancelRewardMotion();
         rewardsArrow.animate().cancel();
         rewardsArrow.setRotation(rewardDetails.getVisibility() == VISIBLE ? -90 : 90);

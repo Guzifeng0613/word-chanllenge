@@ -14,6 +14,8 @@ final class RewardLight {
     private static final float[] DX = {-.72f, .57f, .93f, -.96f, .18f, -.49f, .78f, -.08f};
     private static final float[] DY = {-.69f, -.82f, .37f, .28f, .98f, .87f, -.63f, -1f};
     private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF inset = new RectF();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Matrix position = new Matrix();
     private final Path star = new Path();
@@ -28,6 +30,11 @@ final class RewardLight {
         sheen.setShader(new LinearGradient(-band, 0, band, band * .64f,
                 new int[]{tint, 0x33ffffff, 0x99ffffff, 0x42ffffff, tint | 0x26000000, tint},
                 new float[]{0, .30f, .46f, .50f, .60f, 1}, Shader.TileMode.CLAMP));
+        rim.setStyle(Paint.Style.STROKE);
+        rim.setStrokeWidth(1.5f * unit);
+        rim.setShader(new LinearGradient(-band, 0, band, band * .64f,
+                new int[]{tint, tint | 0x61000000, 0xffffffff, tint | 0x99000000, tint},
+                new float[]{0, .35f, .46f, .55f, 1}, Shader.TileMode.CLAMP));
         star.moveTo(0, -1);
         star.quadTo(.1f, -.12f, .84f, 0);
         star.quadTo(.1f, .12f, 0, 1);
@@ -42,9 +49,15 @@ final class RewardLight {
         float x = area.left - outside + t * (area.width() + outside * 2);
         position.setTranslate(x, area.centerY() - band * .32f);
         sheen.getShader().setLocalMatrix(position);
-        // 保持文字在高光经过时仍有对比度。
-        sheen.setAlpha((int) (115 * Math.min(1, Math.min(t, 1 - t) * 8)));
+        rim.getShader().setLocalMatrix(position);
+        // 强反射只经过卡边，文字区域留一层较浅的光。
+        float fade = Math.min(1, Math.min(t, 1 - t) * 8);
+        sheen.setAlpha((int) (115 * fade));
         canvas.drawRoundRect(area, radius, radius, sheen);
+        inset.set(area);
+        inset.inset(unit, unit);
+        rim.setAlpha((int) (255 * fade));
+        canvas.drawRoundRect(inset, radius - unit, radius - unit, rim);
     }
 
     void burst(Canvas canvas, float x, float y, float radius, float t, int count) {

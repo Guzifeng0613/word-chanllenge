@@ -146,7 +146,8 @@ final class RewardCard extends FrameLayout {
     }
 
     void render(float ms) {
-        if (pinned || elapsed == ms || (elapsed >= FINISH_MS && ms >= FINISH_MS)) return;
+        int end = tier == Tier.COMMON ? 410 : FINISH_MS;
+        if (pinned || elapsed == ms || (elapsed >= end && ms >= end)) return;
         elapsed = ms;
         invalidate();
     }
