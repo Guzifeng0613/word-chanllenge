@@ -508,7 +508,8 @@ public class BattleView extends FrameLayout {
 
     private void showSpellingArea() {
         if (spellInput != null && spellInput.hasFocus()) {
-            scroll.scrollTo(0, scroll.getChildAt(0).getHeight() - scroll.getHeight());
+            // 只滚到输入框完整可见，避免把下方连击栏一同拉进来挤掉题目和计时。
+            scroll.scrollTo(0, Math.max(0, answerArea.getBottom() + dpc(6) - scroll.getHeight()));
         }
     }
 
@@ -585,12 +586,12 @@ public class BattleView extends FrameLayout {
             touchY = event.getY();
             tappedAction = null;
             consumeTap = false;
-            if (!paused && overlayView == null && touchY >= scroll.getTop()) {
-                tappedAction = feedbackAction;
-                // 跳过后同一位置的连续点按不能顺手答掉下一题。新局首题没有禁用时段。
-                boolean repeat = lastSkipAt > 0 && event.getDownTime() - lastSkipAt < 150
+            if (!paused && touchY >= scroll.getTop()) {
+                // 连点不能穿透到下一题或刚打开的选卡、泉水和商店。新局首题没有禁用时段。
+                boolean repeat = lastSkipAt > 0 && SystemClock.uptimeMillis() - lastSkipAt < 150
                         && Math.abs(touchX - skipX) < dp(24) && Math.abs(touchY - skipY) < dp(24);
-                consumeTap = tappedAction != null || resolving || repeat;
+                if (!repeat && overlayView == null) tappedAction = feedbackAction;
+                consumeTap = repeat || tappedAction != null || resolving;
             }
         }
         if (!consumeTap) return super.dispatchTouchEvent(event);
@@ -1253,6 +1254,7 @@ public class BattleView extends FrameLayout {
                 spellInput.addTextChangedListener(spellWatcher);
                 // 回车/完成：走与选项提交完全一致的 submit() 判定逻辑
                 spellInput.setOnEditorActionListener((v, id, ev) -> {
+                    if (v != spellInput || !v.isAttachedToWindow()) return false;
                     if (id == EditorInfo.IME_ACTION_DONE || id == EditorInfo.IME_ACTION_GO
                             || id == EditorInfo.IME_ACTION_SEND || id == EditorInfo.IME_ACTION_SEARCH
                             || id == EditorInfo.IME_ACTION_NEXT || id == EditorInfo.IME_ACTION_UNSPECIFIED) {
@@ -1266,8 +1268,10 @@ public class BattleView extends FrameLayout {
                 confirmBtn.setMinHeight(dp(50));
                 confirmBtn.setMinWidth(dp(74));
                 confirmBtn.setBackground(Ui.card(15, Ui.BLUE, 0, 0));
-                Ui.pressable(confirmBtn);
-                confirmBtn.setOnClickListener(v -> submitSpell());
+                Ui.answerButton(confirmBtn);
+                confirmBtn.setOnClickListener(v -> {
+                    if (v == confirmBtn && v.isAttachedToWindow()) submitSpell();
+                });
                 spellRow.addView(spacer(9));
                 spellRow.addView(confirmBtn);
                 col.addView(spellRow);
@@ -1317,7 +1321,7 @@ public class BattleView extends FrameLayout {
     private void bindOption(LinearLayout button, String answer) {
         optionViews.add(button);
         optionValues.add(answer);
-        Ui.pressable(button);
+        Ui.answerButton(button);
         button.setOnClickListener(v -> {
             if (!answering || paused || !v.isAttachedToWindow()) return;
             submit(answer, v);
@@ -1848,11 +1852,11 @@ public class BattleView extends FrameLayout {
         hpNumTxt.setText(left + " / " + full);
         hpNumTxt.setTextColor(Ui.RED);
         pulse(hpNumTxt);
-        portrait.strike(heavy, defeated);
         if (portrait.isShown()) {
             int[] point = location(portrait);
             effects.strike(point[0], point[1], heavy, defeated, accent);
         }
+        portrait.strike(heavy, defeated);
         damagePop.show((crit ? "暴击  " : revenge ? "复仇  " : "") + "−" + damage, accent, 395);
         refreshGoal();
         if (defeated) onKill();
