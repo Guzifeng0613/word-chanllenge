@@ -1,6 +1,8 @@
 # 单词地下城 · Word Dungeon
 
-**[下载 Android 独立正式版 16.5](https://github.com/Guzifeng0613/word-chanllenge/releases/download/v16.5-mac-ui/word-dungeon-v16.5-mac-ui-release.apk)**  ·  [发布说明与 SHA-256 校验值](https://github.com/Guzifeng0613/word-chanllenge/releases/tag/v16.5-mac-ui)
+**[下载 Android 独立正式版 16.6](https://github.com/Guzifeng0613/word-chanllenge/releases/download/v16.6-mac-ui/word-dungeon-v16.6-mac-ui-release.apk)**  ·  [发布说明与 SHA-256 校验值](https://github.com/Guzifeng0613/word-chanllenge/releases/tag/v16.6-mac-ui)  ·  [保留的 16.5 版本](https://github.com/Guzifeng0613/word-chanllenge/releases/tag/v16.5-mac-ui)
+
+已安装 16.5 独立版的用户可以直接安装 16.6 更新，包名和签名保持一致，无需卸载或导入存档。
 
 安装后，桌面会出现「单词地下城·Mac」。它可与旧版「单词地下城」同时安装，默认各自保存进度。若旧版支持导出，在旧版的「设置 → 数据」中选择「导出学习数据」，再到新版同一位置选择「恢复学习数据」。恢复会覆盖新版现有进度，请先备份。
 
@@ -11,6 +13,8 @@ Android 原生单机应用内置 8,920 个单词和 5 本考试词书，学习�
 ## 界面速览
 
 `feature/mac-ui` 分支采用浅色磨砂界面。首页保留今日目标、复习入口和开始按钮。点右上角的「我的进度」可查看角色等级、词书和复习配额。战斗中点「详情」可查看敌人、扣血规则、场内目标和已选卡牌。结算时展开「本局收获」查看奖励。
+
+**下拉查词**　把首页滚到顶部，在进度卡、标题或其他位置向下滑，或点右上角的放大镜。输入完整英文单词或部分字母即可搜索全部词书。结果先列精确匹配、再列前缀和包含匹配，最多显示前 50 条。点开词条查看释义和所属词书，返回后保留查询和列表位置。点「收起」或上滑查词顶栏回到首页。查词不会改变学习记录。
 
 答题后，点按答题区域即可跳过释义。自动停留时间默认 1 秒，可在**设置 → 体验 → 答题反馈时长**中调到 0.5～3 秒。同一页还能调整打击音效、震动触感和「减少动态效果」。
 
@@ -23,11 +27,31 @@ Android 原生单机应用内置 8,920 个单词和 5 本考试词书，学习�
 </table>
 
 <details>
-<summary>查看 8 秒战斗录屏，含普通命中、答错、击杀和复仇重击</summary>
+<summary>查看原生战斗和奖励动图</summary>
 
-答题时选项在指下回弹。普通命中有一道斩痕，重击会追加交叉斩。敌人的血条立即扣减，用短暂的金色拖尾标出本次伤害。开启「减少动态效果」后仍能看到判定与数值。
+光刃从点按处沿弧线飞向敌人，命中时触发受击动作、伤害数字和碎片，金色血条短暂标出本次伤害。快刷时，光轨指向连击槽。换题时选项依次出现，首帧就能作答。开启「减少动态效果」后可以直接查看判定和数值。
 
-<img src="docs/mac-ui/combat.webp" alt="模拟器战斗录屏，展示连续答题、扣血和复仇重击" width="300">
+<table>
+  <tr>
+    <td align="center"><b>光刃与 5 至 10 连击</b><br><img src="docs/mac-ui/combat.webp" alt="从选项发动攻击、击杀、换题与连击爆发" width="300"></td>
+    <td align="center"><b>击败敌人后选择奖励</b><br><img src="docs/mac-ui/reward.webp" alt="翻牌、稀有奖励、刷新与选择" width="300"></td>
+  </tr>
+</table>
+
+</details>
+
+<details>
+<summary>查看首页下拉查词、匹配与释义</summary>
+
+<table>
+  <tr>
+    <td align="center"><b>下拉查词演示</b><br><img src="docs/mac-ui/search.webp" alt="从今日进度下拉，查词、查看释义、返回列表和收起" width="240"></td>
+    <td align="center"><b>输入 apple</b><br><img src="docs/mac-ui/search-results.png" alt="精确、前缀和包含三种结果" width="240"></td>
+    <td align="center"><b>点开释义</b><br><img src="docs/mac-ui/search-detail.png" alt="词条释义与返回列表" width="240"></td>
+  </tr>
+</table>
+
+[查看查词页静态截图](docs/mac-ui/search.png)　·　横屏时，点键盘上的搜索键即可收起键盘，查看更多结果。
 
 </details>
 
@@ -188,10 +212,10 @@ word-chanllenge/
 .\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-- 单元测试覆盖复习到期边界、错词本计数、等级、连续打卡阶段和不同系统语言下的英文词形匹配。
-- 设备测试覆盖模式切换、返回路径、成就卡片、位置预览、考试日期、减少动效、进度条、答题手势、首题、击杀奖励、复习之泉、选卡、购买防重和结算统计。模拟结算在 SQLite 事务内运行，结束时回滚。
-- [交互耗时与复测步骤](docs/mac-ui/performance.md)说明了按下和命中 50 ms、判定与切页 200 ms 的测量范围。计时测试默认跳过，请在单独的测试设备上启用。
-- 当前分支保留 **V16.5（versionCode 117）** 的标识，历史版本见 [CHANGELOG.md](CHANGELOG.md)。
+- 单元测试覆盖攻击轨迹、飞行时长、连击节点、复习到期边界、错词本计数、等级、连续打卡阶段和不同系统语言下的英文词形匹配。
+- 设备测试覆盖查词手势、词条排序、详情回退、飞行中跳过或旋转、连击提示位置、奖励翻牌和刷新、模式切换、返回路径、成就卡片、位置预览、考试日期、减少动效、进度条、答题手势、首题、击杀奖励、复习之泉、选卡、购买防重和结算统计。模拟结算在 SQLite 事务内运行，结束时回滚。
+- [交互耗时与复测步骤](docs/mac-ui/performance.md)说明了按下和触点反馈 50 ms、判定和切页 200 ms 的测量范围。计时测试默认跳过，请在单独的测试设备上启用。
+- 当前独立版为 **V16.6（versionCode 118）**，历史版本见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 9. 隐私与权限
 
